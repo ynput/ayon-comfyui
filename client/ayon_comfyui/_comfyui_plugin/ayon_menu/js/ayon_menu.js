@@ -430,7 +430,7 @@ app.registerExtension({
           const local_this = get_this();
           
           if (!recook){
-            return local_this.map_images[node.id]
+            return local_this.map_images[node.id] ?? []
           }
 
           reset_expectations(node.id)
@@ -438,7 +438,7 @@ app.registerExtension({
           await waitForFlag(() => predictate_is_resolved())
           reset_expectations()
 
-          return local_this.map_images[node.id]
+          return local_this.map_images[node.id] ?? []
         }
 
         function addNodeAtCenter_v1(type) {
