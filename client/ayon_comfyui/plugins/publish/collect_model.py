@@ -58,6 +58,7 @@ class CollectModel(pyblish.api.InstancePlugin):
             )
             raise PublishError(msg)
 
+        instance.data["anatomyData"] = instance.context.data["anatomyData"]
         staging_dir = get_instance_staging_dir(instance)
         self.log.info("Outputting model to: %s", staging_dir)
 
