@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 import pyblish.api
 from ayon_core.pipeline import registered_host
+from ayon_core.pipeline.publish import PublishError
 
 if TYPE_CHECKING:
     from ayon_comfyui.api.pipeline import ComfyUIHost
@@ -30,4 +31,9 @@ class SaveCurrentScene(pyblish.api.ContextPlugin):
         self.log.debug(f"Saving current file: {current_file}")  # noqa: G004
         # Fails when the active workflow (tab) no longer is `current_file`,
         # e.g. because the user switched tabs while publishing.
-        host.stub.save_workfile(current_file, in_place=True)
+        try:
+            host.stub.save_workfile(current_file, in_place=True)
+        except RuntimeError as exc:
+            raise PublishError(
+                str(exc), title="Can't save the workfile"
+            ) from exc
