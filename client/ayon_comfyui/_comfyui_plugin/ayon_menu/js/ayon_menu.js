@@ -226,20 +226,27 @@ function claimed_workfile_path(workflow, ayon) {
 
 // Another open workflow (tab) that belongs to the AYON workfile at `path`.
 // Tabs restored from a previous session that were never shown aren't loaded,
-// so they can't be checked.
-function find_tab_with_workfile(store, path, except_workflow) {
-  const tabs = store.openWorkflows ?? []
-  return tabs.find((tab) => (
-    tab !== except_workflow &&
-    same_workfile_path(
-      claimed_workfile_path(tab, tab.activeState?.extra?.[AYON_EXTRA_KEY]),
-      path
-    )
-  )) ?? null
+// so their saved file is checked instead.
+async function find_tab_with_workfile(store, path, except_workflow) {
+  for (const tab of store.openWorkflows ?? []) {
+    if (tab === except_workflow) {
+      continue
+    }
+    const found = tab.activeState
+      ? same_workfile_path(
+        claimed_workfile_path(tab, tab.activeState.extra?.[AYON_EXTRA_KEY]),
+        path
+      )
+      : await is_saved_for_workfile(tab, path)
+    if (found) {
+      return tab
+    }
+  }
+  return null
 }
 
-// Whether the saved file of a (closed) workflow was saved by AYON for the
-// AYON workfile at `path`.
+// Whether the saved file of a closed or not yet loaded workflow was saved by
+// AYON for the AYON workfile at `path`.
 async function is_saved_for_workfile(workflow, path) {
   try {
     // Read the stored file instead of `workflow.load()`, which would also
@@ -358,7 +365,7 @@ async function begin_save_workfile(data) {
 
   // An AYON workfile belongs to a single tab, so saving one tab can't
   // overwrite the file another tab will save to later on.
-  const other = find_tab_with_workfile(store, data.workfile_path, workflow)
+  const other = await find_tab_with_workfile(store, data.workfile_path, workflow)
   if (other) {
     return {
       error: (
@@ -1136,7 +1143,7 @@ app.registerExtension({
           if (store && data.workfile_path) {
             // Like ComfyUI does for its own workflows, show the tab the
             // workfile is open in instead of opening it again.
-            const tab = find_tab_with_workfile(store, data.workfile_path, null)
+            const tab = await find_tab_with_workfile(store, data.workfile_path, null)
             if (tab && await switch_to_tab(store, tab)) {
               return true
             }
