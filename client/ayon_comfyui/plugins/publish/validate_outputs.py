@@ -42,4 +42,7 @@ class ValidateOutputs(pyblish.api.InstancePlugin):
 
             Press **Run** in ComfyUI, wait for the workflow to finish and
             then publish again.
+
+            If the workflow did run, the publish log of the collector shows
+            why its output was skipped, e.g. an unsupported file type.
         """)
