@@ -104,7 +104,7 @@ class RPCClientStub:  # noqa: PLR0904
         )
         self.loadWorkfile(
             workfile_json=workfile_json,
-            workfile_name=workfile.name,
+            workfile_name=workfile.stem,
             workfile_path=str(workfile),
         )
 
