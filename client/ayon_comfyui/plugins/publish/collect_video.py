@@ -65,6 +65,7 @@ class CollectVideo(pyblish.api.InstancePlugin):
         video_exts = {".mp4", ".webm"}
         video_info.thumbnail_extension = ".png"
 
+        instance.data["anatomyData"] = instance.context.data["anatomyData"]
         staging_dir = get_instance_staging_dir(instance)
         self.log.debug("Outputting video to %s", staging_dir)
 
