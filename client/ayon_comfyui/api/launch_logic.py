@@ -145,32 +145,6 @@ def _subproc_launch_ComfyUI() -> subprocess.Popen:
         else:
             pythonpath = venv_get_python(env_path)
 
-    # This needs to be tested on different platforms.
-    shell_args = []
-    creation_flags = {}
-
-    if sys.platform == "win32":
-        shell_args = [
-            "powershell",
-            "-NoExit",  # NoExit prevents window closing after error
-            "-ExecutionPolicy",
-            "Bypass",
-            "&",
-        ]
-        creation_flags = {"creationflags": subprocess.CREATE_NEW_CONSOLE}
-    elif sys.platform == "linux":
-        shell_args = [
-            "x-terminal-emulator",
-            "-e",
-        ]
-
-    elif sys.platform == "darwin":
-        shell_args = [
-            "open",
-            "-a",
-            "Terminal",
-        ]
-
     comfy_main_location = profile.base_folder
     if not comfy_main_location.endswith("main.py"):
         main_path = Path(comfy_main_location) / "main.py"
@@ -179,9 +153,7 @@ def _subproc_launch_ComfyUI() -> subprocess.Popen:
     log.info("Comfy Folder:")
     log.info(comfy_main_location)
 
-    # win only for now ?
-    args = [
-        *shell_args,
+    comfy_args = [
         pythonpath,
         "-s",
         comfy_main_location,
@@ -217,8 +189,42 @@ def _subproc_launch_ComfyUI() -> subprocess.Popen:
         "w", encoding="utf-8", suffix=".txt", delete=False
     ) as tmp:
         tmp.write(yaml)
-        args.extend(("--extra-model-paths-config", tmp.name))
+        comfy_args.extend(("--extra-model-paths-config", tmp.name))
         tmp_path = tmp.name
+
+    # This needs to be tested on different platforms.
+    shell_args = []
+    creation_flags = {}
+
+    if sys.platform == "win32":
+        shell_args = [
+            "powershell",
+            "-NoExit",  # NoExit prevents window closing after error
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+        ]
+        # PowerShell parses the command as script text, so pass each
+        # argument as a literal string to keep paths with spaces intact.
+        quoted_args = (
+            "'{}'".format(str(arg).replace("'", "''")) for arg in comfy_args
+        )
+        comfy_args = [f"& {' '.join(quoted_args)}"]
+        creation_flags = {"creationflags": subprocess.CREATE_NEW_CONSOLE}
+    elif sys.platform == "linux":
+        shell_args = [
+            "x-terminal-emulator",
+            "-e",
+        ]
+
+    elif sys.platform == "darwin":
+        shell_args = [
+            "open",
+            "-a",
+            "Terminal",
+        ]
+
+    args = [*shell_args, *comfy_args]
 
     log.info(
         f"Launching ComfyUI locally with YAML comfig:"  # noqa: G004
