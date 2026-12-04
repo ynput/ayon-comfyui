@@ -48,8 +48,6 @@ class CreateImage(ComfyUICreator):
 
         context: CreateContext = self.create_context
         project_name = context.get_current_project_name()
-        folder_path = context.get_current_folder_path()
-        task_name = context.get_current_task_name()
 
         if not use_unique_name:
             unique_name = ""
@@ -60,13 +58,7 @@ class CreateImage(ComfyUICreator):
             f"[^{PRODUCT_NAME_ALLOWED_SYMBOLS}]+", "", unique_name
         )
 
-        data.update(
-            {
-                "folderPath": folder_path,
-                "task": task_name,
-                "projectName": project_name,
-            }
-        )
+        data["projectName"] = project_name
 
         product_name = self.get_full_product_name(
             product_name,
