@@ -74,7 +74,6 @@ class CreateVideo(ComfyUICreator):
             {
                 "folderPath": folder_path,
                 "task": task_name,
-                "variant": self.default_variant,
                 "projectName": project_name,
             }
         )
