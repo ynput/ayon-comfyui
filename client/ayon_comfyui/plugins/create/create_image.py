@@ -9,7 +9,7 @@ if TYPE_CHECKING:
 
 from ayon_comfyui.api.pipeline import list_instances
 from ayon_comfyui.api.plugin import ComfyUICreator
-from ayon_core.lib import BoolDef, NumberDef, TextDef
+from ayon_core.lib import BoolDef, MaterialSymbolsIcon, NumberDef, TextDef
 from ayon_core.pipeline import CreatedInstance, CreatorError
 from ayon_core.pipeline.create import PRODUCT_NAME_ALLOWED_SYMBOLS
 
@@ -29,7 +29,7 @@ class CreateImage(ComfyUICreator):
 
     default_img_name = "ayon"
 
-    icon = "gears"
+    icon = MaterialSymbolsIcon("imagesmode")
 
     enabled = True
 
