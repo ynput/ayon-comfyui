@@ -21,7 +21,9 @@ client_dir = "ayon_comfyui"
 
 # Mapping of addon name to version requirements
 # - addon with specified version range must exist to be able to use this addon
-ayon_required_addons = {}
+ayon_required_addons = {
+    "core": ">=1.9.5",
+}
 # Mapping of addon name to version requirements
 # - if addon is used in the same bundle, the version range must be valid
 ayon_compatible_addons = {}
