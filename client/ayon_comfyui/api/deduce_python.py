@@ -157,7 +157,7 @@ def pip_install_requirements(
     out, err = proc.communicate()
     out, err = out.strip(), err.strip()
 
-    if "Error" in out or "ERROR" in out or "Error" in err or "ERROR" in err:
+    if proc.returncode != 0:
         error = format_error_message(
             stderr=err,
             message="Failed to install packages from requirements.",
@@ -196,7 +196,7 @@ def python_setup_venv_with_depends(
 
         out, err = proc.communicate()
         out, err = out.strip(), err.strip()
-        if out or err:
+        if proc.returncode != 0:
             error = format_error_message(
                 stderr=err,
                 message="Failed to set up a virtual environment.",
