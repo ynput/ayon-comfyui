@@ -10,7 +10,13 @@ if TYPE_CHECKING:
 from ayon_comfyui.api.pipeline import list_instances
 from ayon_comfyui.api.plugin import ComfyUICreator
 from ayon_comfyui.api.rpc_stub import PublishType
-from ayon_core.lib import BoolDef, EnumDef, NumberDef, TextDef
+from ayon_core.lib import (
+    BoolDef,
+    EnumDef,
+    MaterialSymbolsIcon,
+    NumberDef,
+    TextDef,
+)
 from ayon_core.pipeline import CreatedInstance, CreatorError
 from ayon_core.pipeline.create import PRODUCT_NAME_ALLOWED_SYMBOLS
 
@@ -30,7 +36,7 @@ class CreateVideo(ComfyUICreator):
 
     default_vid_name = "ayon"
 
-    icon = "gears"
+    icon = MaterialSymbolsIcon("photo_library")
 
     enabled = True
 
