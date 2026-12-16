@@ -8,6 +8,7 @@ class CreateWorkfile(ComfyUIAutoCreator):
     identifier = "io.ayon.creators.comfyui.workfile"
     label = "Workfile"
     product_type = "workfile"
+    product_base_type = "workfile"
     icon = MaterialSymbolsIcon("home_repair_service")
 
     default_variant = "Main"
