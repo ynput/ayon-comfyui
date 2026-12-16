@@ -7,6 +7,7 @@ from functools import partial
 from threading import Thread
 from typing import TYPE_CHECKING, Any
 
+from ayon_core.lib import MaterialSymbolsIcon
 from ayon_core.style import load_stylesheet
 from ayon_core.tools.utils import get_qt_icon
 
@@ -47,23 +48,9 @@ else:
     )
 
 
-_ICON_CREATE = {
-    "type": "material-symbols",
-    "name": "keyboard_double_arrow_right",
-    "color": "#000000",
-}
-_ICON_WARNING = {
-    "type": "material-symbols",
-    "name": "warning",
-    "color": "#e2574c",
-    "fill": True,
-}
-_ICON_SUCCESS = {
-    "type": "material-symbols",
-    "name": "check_circle",
-    "color": "#000000",
-    "fill": True,
-}
+_ICON_CREATE = MaterialSymbolsIcon("keyboard_double_arrow_right", "#000000")
+_ICON_WARNING = MaterialSymbolsIcon("warning", "#e2574c")
+_ICON_SUCCESS = MaterialSymbolsIcon("check_circle", "#000000")
 
 
 class ProfileTypeEnum(Enum):
