@@ -143,18 +143,7 @@ def pip_install_requirements(
     """
     args = [python_exec_path, "-m", "pip", "install", "-r", requirements_path]
 
-    delim = ":"
-    if sys.platform == "win32":
-        delim = ";"
-
-    envdict: dict[str, str] = os.environ._data  # noqa: SLF001
-    envdict["PATH"] = delim.join(
-        [
-            pth
-            for pth in envdict["PATH"].split(delim)
-            if "AYON" not in pth or "Ayon" not in pth or "ayon" not in pth
-        ]
-    )
+    envdict = os.environ.copy()
     envdict.pop("PYTHONPATH", None)
 
     proc = subprocess.Popen(
@@ -162,6 +151,7 @@ def pip_install_requirements(
         stderr=subprocess.PIPE,
         stdout=subprocess.PIPE,
         text=True,
+        env=envdict,
     )
 
     out, err = proc.communicate()
