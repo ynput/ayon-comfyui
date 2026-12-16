@@ -8,7 +8,7 @@ from threading import Thread
 from typing import TYPE_CHECKING, Any
 
 from ayon_core.style import load_stylesheet
-from ayon_core.tools.publisher.widgets import get_pixmap
+from ayon_core.tools.utils import get_qt_icon
 
 from ayon_comfyui.settings_util import ComfyLocalSettings, ComfyRemoteSettings
 
@@ -45,6 +45,25 @@ else:
         QVBoxLayout,
         QWidget,
     )
+
+
+_ICON_CREATE = {
+    "type": "material-symbols",
+    "name": "keyboard_double_arrow_right",
+    "color": "#000000",
+}
+_ICON_WARNING = {
+    "type": "material-symbols",
+    "name": "warning",
+    "color": "#e2574c",
+    "fill": True,
+}
+_ICON_SUCCESS = {
+    "type": "material-symbols",
+    "name": "check_circle",
+    "color": "#000000",
+    "fill": True,
+}
 
 
 class ProfileTypeEnum(Enum):
@@ -227,11 +246,11 @@ class LocalSelectionWidget(QWidget):
         text = item.name
         icon = None
         if not item.is_valid:
-            icon = get_pixmap(icon_name="warning")
+            icon = get_qt_icon(_ICON_WARNING)
             list_item = QListWidgetItem(text)
             list_item.setIcon(icon)
         else:
-            icon = get_pixmap(icon_name="create")
+            icon = get_qt_icon(_ICON_CREATE)
             list_item = QListWidgetItem(text)
             list_item.setIcon(icon)
 
@@ -314,19 +333,19 @@ class ProfileDebugDialog(QDialog):
         self._lstLogs.addItem(f"{os}, Profile: {profile.name}")
 
         for error in errors:
-            icon = get_pixmap(icon_name="warning")
+            icon = get_qt_icon(_ICON_WARNING)
             list_item = QListWidgetItem(error)
             list_item.setIcon(icon)
             self._lstLogs.addItem(list_item)
 
         for log in logs:
-            icon = get_pixmap(icon_name="create")
+            icon = get_qt_icon(_ICON_CREATE)
             list_item = QListWidgetItem(log)
             list_item.setIcon(icon)
             self._lstLogs.addItem(list_item)
 
         if not errors:
-            icon = get_pixmap(icon_name="success")
+            icon = get_qt_icon(_ICON_SUCCESS)
             list_item = QListWidgetItem(f"{os}: Validated & usable!")
             list_item.setIcon(icon)
             self._lstLogs.addItem(list_item)
@@ -342,19 +361,19 @@ class ProfileDebugDialog(QDialog):
         self._lstLogs.addItem(f"Remote Profile: {profile.name}")
 
         for error in errors:
-            icon = get_pixmap(icon_name="warning")
+            icon = get_qt_icon(_ICON_WARNING)
             list_item = QListWidgetItem(error)
             list_item.setIcon(icon)
             self._lstLogs.addItem(list_item)
 
         for log in logs:
-            icon = get_pixmap(icon_name="create")
+            icon = get_qt_icon(_ICON_CREATE)
             list_item = QListWidgetItem(log)
             list_item.setIcon(icon)
             self._lstLogs.addItem(list_item)
 
         if not errors:
-            icon = get_pixmap(icon_name="success")
+            icon = get_qt_icon(_ICON_SUCCESS)
             list_item = QListWidgetItem(
                 f"{profile.comfy_url}: Validated & usable!"
             )
@@ -375,19 +394,19 @@ class ProfileDebugDialog(QDialog):
             self._lstLogs.addItem(f"{os}:\n{profile.name}")
 
             for error in errors:
-                icon = get_pixmap(icon_name="warning")
+                icon = get_qt_icon(_ICON_WARNING)
                 list_item = QListWidgetItem(error)
                 list_item.setIcon(icon)
                 self._lstLogs.addItem(list_item)
 
             for log in logs:
-                icon = get_pixmap(icon_name="create")
+                icon = get_qt_icon(_ICON_CREATE)
                 list_item = QListWidgetItem(log)
                 list_item.setIcon(icon)
                 self._lstLogs.addItem(list_item)
 
             if not errors:
-                icon = get_pixmap(icon_name="success")
+                icon = get_qt_icon(_ICON_SUCCESS)
                 list_item = QListWidgetItem(f"{os}: Validated & usable!")
                 list_item.setIcon(icon)
                 self._lstLogs.addItem(list_item)
@@ -446,14 +465,14 @@ class RemoteSelectionWidget(QWidget):
         text = item.name
         icon = None
 
-        icon = get_pixmap(icon_name="create")
+        icon = get_qt_icon(_ICON_CREATE)
         list_item = QListWidgetItem(text)
         list_item.setIcon(icon)
 
         def _validate() -> None:
             item.validate_profile(rerun=True)
-            icon_valid = get_pixmap(icon_name="create")
-            icon_err = get_pixmap(icon_name="warning")
+            icon_valid = get_qt_icon(_ICON_CREATE)
+            icon_err = get_qt_icon(_ICON_WARNING)
 
             if item.is_valid:
                 list_item.setIcon(icon_valid)
@@ -490,8 +509,8 @@ class RemoteSelectionWidget(QWidget):
 
         def _revalidate() -> None:
             profile.validate_profile(rerun=True)
-            icon_valid = get_pixmap(icon_name="create")
-            icon_err = get_pixmap(icon_name="warning")
+            icon_valid = get_qt_icon(_ICON_CREATE)
+            icon_err = get_qt_icon(_ICON_WARNING)
 
             if profile.is_valid:
                 item.setIcon(icon_valid)
