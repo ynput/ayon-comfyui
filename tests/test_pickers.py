@@ -30,7 +30,7 @@ def eid(number: int) -> str:
 
 
 F1, F2 = eid(1), eid(2)
-P1, P2, P3 = eid(11), eid(12), eid(13)
+P1, P2, P3, P4 = eid(11), eid(12), eid(13), eid(14)
 V1, V2, V3, VH = eid(21), eid(22), eid(23), eid(24)
 R1, R2, R3, R4 = eid(31), eid(32), eid(33), eid(34)
 
@@ -45,6 +45,9 @@ PRODUCTS = {
          "folderId": F1},
     P3: {"id": P3, "name": "modelMain", "productType": "model",
          "folderId": F2},
+    # A studio's product type for models.
+    P4: {"id": P4, "name": "modelHero", "productType": "heroModel",
+         "productBaseType": "model", "folderId": F2},
 }
 VERSIONS = {
     V1: {"id": V1, "version": 1, "productId": P1},
@@ -64,8 +67,12 @@ REPRES = {
 class FakeApi:
     """The `ayon_api` calls the pickers make, over the entities above."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, base_types: bool = True) -> None:
         self.calls: list[str] = []
+        self.base_types = base_types
+
+    def is_product_base_type_supported(self) -> bool:
+        return self.base_types
 
     def get_folders(self, project_name, folder_ids=None, has_products=None,
                     fields=None):
@@ -84,7 +91,10 @@ class FakeApi:
                 continue
             if product_ids is not None and product["id"] not in product_ids:
                 continue
-            yield dict(product)
+            product = dict(product)
+            if "productBaseType" not in (fields or ()):
+                product.pop("productBaseType", None)
+            yield product
 
     def get_versions(self, project_name, product_ids=None, version_ids=None,
                      hero=True, fields=None):
@@ -149,9 +159,6 @@ class FakeLoader:
     product_types = {"*"}
     exts = {"png", "exr"}
     built: list[dict] = []
-
-    def __init__(self, context: dict) -> None:
-        self.context = context
 
     @classmethod
     def is_compatible_loader(cls, context: dict) -> bool:
@@ -218,25 +225,14 @@ class QueryTests(unittest.TestCase):
             ["/assets/hero", "/shots/sh010"],
         )
 
-    def test_folders_cached_and_refresh_throttled(self) -> None:
+    def test_folders_cached_until_refreshed(self) -> None:
         self.service.folders({})
         self.service.folders({})
         self.assertEqual(self.api.calls.count("get_folders"), 1)
+        # Every refresh asks AYON again.
         self.service.folders({"refresh": True})
-        self.assertEqual(self.api.calls.count("get_folders"), 2)
-        # A second refresh right away is served from the cache.
-        self.service.folders({"refresh": True})
-        self.assertEqual(self.api.calls.count("get_folders"), 2)
-        self.service._last_refresh["folders"] -= 10
         self.service.folders({"refresh": True})
         self.assertEqual(self.api.calls.count("get_folders"), 3)
-
-    def test_queries_rate_limited(self) -> None:
-        self.service._query_times.extend(
-            [time.monotonic()] * pickers.MAX_QUERIES_PER_MINUTE
-        )
-        with self.assertRaisesRegex(pickers.PickerError, "Too many"):
-            self.service.folders({})
 
     def test_options(self) -> None:
         options = self.service.options(
@@ -293,6 +289,20 @@ class QueryTests(unittest.TestCase):
         )
         self.assertEqual(options["products"], [])
 
+    def test_options_product_base_type(self) -> None:
+        params = {"node_type": "AYON Load 3D Model", "folder_id": F2}
+        options = self.service.options(params)
+        self.assertEqual(
+            [product["name"] for product in options["products"]],
+            ["modelHero", "modelMain"],
+        )
+        # A server without product base types isn't asked for them.
+        options = make_service(FakeApi(base_types=False)).options(params)
+        self.assertEqual(
+            [product["name"] for product in options["products"]],
+            ["modelMain"],
+        )
+
     def test_no_project(self) -> None:
         with self.assertRaisesRegex(pickers.PickerError, "no current project"):
             make_service(project="").folders({})
@@ -331,7 +341,11 @@ class ApplyTests(unittest.TestCase):
     def test_validation(self) -> None:
         cases = [
             ({"token": "a b"}, "token"),
+            ({"token": "tok1\n"}, "token"),
             ({"container_uuid": "x"}, "container_uuid"),
+            ({"container_uuid": f"{APPLY['container_uuid']}\n"},
+             "container_uuid"),
+            ({"product_id": f"{P1}\n"}, "product_id"),
             ({"version_mode": "hero"}, "version_mode"),
             ({"version_mode": "pinned"}, "version_id"),
             ({"node_type": "AYON Image Save"}, "don't support"),
@@ -351,24 +365,16 @@ class ApplyTests(unittest.TestCase):
         self.service.release(request)
         self.service.release(self.service.validate_apply(dict(APPLY)))
 
-    def test_loads_in_flight_capped(self) -> None:
-        first = self.service.validate_apply(
-            {**APPLY, "token": "c1", "container_uuid": None})
-        second = self.service.validate_apply(
-            {**APPLY, "token": "c2", "container_uuid": None})
-        with self.assertRaisesRegex(pickers.PickerError, "busy loading"):
+    def test_loads_into_other_nodes_queue(self) -> None:
+        # E.g. "Update" clicked on many nodes: all are loaded, in turn.
+        requests = [
             self.service.validate_apply(
-                {**APPLY, "token": "c3", "container_uuid": None})
-        self.service.release(first)
-        self.service.release(second)
+                {**APPLY, "token": f"c{index}", "container_uuid": None})
+            for index in range(50)
+        ]
+        for request in requests:
+            self.service.release(request)
         self.assertFalse(self.service._applying)
-
-    def test_loads_rate_limited(self) -> None:
-        for index in range(pickers.MAX_APPLIES_PER_MINUTE):
-            self.service.release(self.service.validate_apply(
-                {**APPLY, "token": f"r{index}"}))
-        with self.assertRaisesRegex(pickers.PickerError, "Too many"):
-            self.service.validate_apply({**APPLY, "token": "rx"})
 
     def test_latest(self) -> None:
         container = self.apply()
@@ -466,6 +472,56 @@ class HelperTests(unittest.TestCase):
         cache.get("new", lambda: 2)
         self.assertNotIn("old", cache._items)
 
+    def test_identical_queries_run_once(self) -> None:
+        # 20 nodes of one folder refreshing at once.
+        release = threading.Event()
+        waiting: list = []
+
+        class CountingFuture(pickers.Future):
+            def result(self, timeout=None):
+                waiting.append(True)
+                return super().result(timeout)
+
+        api = FakeApi()
+        get_products = api.get_products
+
+        def slow_get_products(*args, **kwargs):
+            release.wait(5)
+            return get_products(*args, **kwargs)
+
+        api.get_products = slow_get_products
+        service = make_service(api)
+        results: list = []
+        params = {"node_type": "AYON Load Image", "folder_id": F1}
+        with mock.patch.object(pickers, "Future", CountingFuture):
+            threads = [
+                threading.Thread(
+                    target=lambda: results.append(service.options(params)))
+                for _ in range(20)
+            ]
+            for thread in threads:
+                thread.start()
+            deadline = time.monotonic() + 5
+            while len(waiting) < 19:
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.01)
+            release.set()
+            for thread in threads:
+                thread.join(5)
+        self.assertEqual(api.calls.count("get_products"), 1)
+        self.assertEqual(len(results), 20)
+        self.assertTrue(all(result == results[0] for result in results))
+
+    def test_failed_query_runs_again(self) -> None:
+        cache = pickers._Cache(ttl=60)
+
+        def broken():
+            raise OSError
+
+        with self.assertRaises(OSError):
+            cache.get("key", broken)
+        self.assertEqual(cache.get("key", lambda: 1), 1)
+
     def test_load_target(self) -> None:
         pickers.set_load_target({"token": "t1", "node_type": "x"})
         self.assertIsNone(pickers.take_load_target("other"))
@@ -505,9 +561,6 @@ class FakeBridge:
                 bridge.applied_args = (token, container, error)
                 bridge.applied.set()
                 return True
-
-            def picker_invalidate(self):
-                pass
 
         self.stub = Stub()
 

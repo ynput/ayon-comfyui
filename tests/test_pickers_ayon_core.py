@@ -39,17 +39,40 @@ except Exception as exc:  # noqa: BLE001
     SKIP_REASON = f"ayon-core with Qt isn't importable: {exc}"
 else:
     SKIP_REASON = ""
-    # Use the real `ayon_comfyui` package (its __init__ needs ayon-core),
-    # not the stand-ins `_stubs` registers for the other tests; those keep
-    # the modules they already imported.
-    for _name in [
-        name for name in sys.modules
+
+pickers = plugin = RPCStub = None
+_other_modules: dict = {}
+
+
+def _pop_ayon_comfyui_modules() -> dict:
+    return {
+        name: sys.modules.pop(name) for name in list(sys.modules)
         if name == "ayon_comfyui" or name.startswith("ayon_comfyui.")
-    ]:
-        del sys.modules[_name]
+    }
+
+
+def setUpModule() -> None:  # noqa: N802
+    """Use the real `ayon_comfyui` package (its __init__ needs ayon-core).
+
+    Not the stand-ins `_stubs` registers for the other tests, which get
+    theirs back afterwards.
+    """
+    global pickers, plugin, RPCStub  # noqa: PLW0603
+    if SKIP_REASON:
+        return
+    _other_modules.update(_pop_ayon_comfyui_modules())
     sys.path.insert(0, str(_stubs.CLIENT_DIR))
-    from ayon_comfyui.api import pickers, plugin
-    from ayon_comfyui.api.rpc_stub import RPCStub
+    from ayon_comfyui.api import pickers, plugin  # noqa: PLC0415
+    from ayon_comfyui.api.rpc_stub import RPCStub  # noqa: PLC0415
+
+
+def tearDownModule() -> None:  # noqa: N802
+    if SKIP_REASON:
+        return
+    _pop_ayon_comfyui_modules()
+    sys.modules.update(_other_modules)
+    sys.path.remove(str(_stubs.CLIENT_DIR))
+
 
 LOAD_DIR = _stubs.CLIENT_DIR / "ayon_comfyui" / "plugins" / "load"
 
@@ -108,6 +131,34 @@ class DiscoveryTests(unittest.TestCase):
             {"product": product, "representation": glb}))
         self.assertFalse(model.is_compatible_loader(
             {"product": product, "representation": PNG}))
+
+    def test_model_picker_lists_product_type_aliases(self) -> None:
+        folder_id = "f" * 32
+
+        class Api:
+            @staticmethod
+            def is_product_base_type_supported() -> bool:
+                return True
+
+            @staticmethod
+            def get_products(project_name, folder_ids, fields) -> list:
+                # A studio's product type with the base type "model".
+                return [{
+                    "id": "a" * 32, "name": "modelHero",
+                    "productType": "heroModel", "productBaseType": "model",
+                    "folderId": folder_id,
+                }]
+
+        service = pickers.PickerService(
+            Api(), project_name=lambda: "demo", loaders=lambda: self.loaders
+        )
+        options = service.options(
+            {"node_type": "AYON Load 3D Model", "folder_id": folder_id}
+        )
+        self.assertEqual(
+            [product["name"] for product in options["products"]],
+            ["modelHero"],
+        )
 
     def test_load_into_node_action(self) -> None:
         action = next(
@@ -174,7 +225,7 @@ def make_loader_class():
 class BuildContainerTests(unittest.TestCase):
     def test_new_container_uploads(self) -> None:
         loader_cls, calls = make_loader_class()
-        container = loader_cls(CONTEXT).build_container(
+        container = loader_cls().build_container(
             CONTEXT, name="plateMain", namespace="sh010",
             version_mode="pinned",
         )
@@ -190,7 +241,7 @@ class BuildContainerTests(unittest.TestCase):
     def test_path_reference_kept_on_update(self) -> None:
         loader_cls, calls = make_loader_class()
         loader_cls.mode = "reference"
-        loader = loader_cls(CONTEXT)
+        loader = loader_cls()
         container = loader.build_container(
             CONTEXT, name="plateMain", namespace="sh010",
             version_mode="latest", reference=True,
@@ -221,7 +272,7 @@ class BuildContainerTests(unittest.TestCase):
 
     def test_update_keeps_upload_subfolder(self) -> None:
         loader_cls, _calls = make_loader_class()
-        loader = loader_cls(CONTEXT)
+        loader = loader_cls()
         container = loader.build_container(
             CONTEXT, name="plateMain", namespace="sh010",
             version_mode="pinned",
@@ -244,7 +295,7 @@ class BuildContainerTests(unittest.TestCase):
                 added.append(load_type)
 
         loader_cls.stub = property(lambda self: Stub())
-        loader_cls(CONTEXT).load(
+        loader_cls().load(
             CONTEXT, name="plateMain", namespace="sh010",
             options={"reference_files": True},
         )

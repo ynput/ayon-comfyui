@@ -481,10 +481,6 @@ class RPCClientStub:  # noqa: PLR0904
         shows `error` on it.
         """
 
-    @tab_method(timeout=5.0)
-    def pickerInvalidate(self) -> None:  # noqa: N802
-        """Call pickerInvalidate: refresh the lists of the AYON pickers."""
-
     def do_context_retrieve(self) -> str:
         """Creates a context node in the browser session if not present.
 
@@ -1129,10 +1125,6 @@ class RPCStub:  # noqa : PLR0904
             ),
             error=error,
         )
-
-    def picker_invalidate(self) -> None:
-        """Let the tab's AYON pickers reload their lists."""
-        self.client_stub.pickerInvalidate()
 
     def get_api_prompt(self, *, snapshot: bool = False) -> dict:
         """Return the active workflow as an API-format prompt.

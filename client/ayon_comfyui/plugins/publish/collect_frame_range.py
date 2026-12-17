@@ -9,6 +9,7 @@ from ayon_core.lib.transcoding import get_ffprobe_data
 from ayon_core.pipeline.publish import KnownPublishError
 
 from ayon_comfyui.api import comfy_publish
+from ayon_comfyui.api.publish_lib import get_product_base_type
 
 
 class CollectFrameRange(pyblish.api.InstancePlugin):
@@ -43,7 +44,7 @@ class CollectFrameRange(pyblish.api.InstancePlugin):
 
         fps = instance.data.get("fps") or instance.context.data["fps"]
         files = review["files"]
-        if instance.data.get("productType") == "image":
+        if get_product_base_type(instance) == "image":
             frame_count = 1 if isinstance(files, str) else len(files)
             data = comfy_publish.frame_range(frame_count, fps)
         else:

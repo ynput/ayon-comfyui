@@ -15,6 +15,7 @@ from ayon_comfyui.api.publish_lib import (
     OUTPUT_FAMILIES,
     PUBLISH_FEATURE,
     get_comfy_http,
+    get_product_base_type,
     missing_plugin_feature,
 )
 
@@ -106,7 +107,7 @@ class CollectComfyUIOutputs(pyblish.api.InstancePlugin):
             data = self._earlier_run(instance, node, product_name)
 
         instance.data[COMFYUI_KEY] = data
-        if instance.data.get("productType") in {"image", "render"}:
+        if get_product_base_type(instance) in {"image", "render"}:
             instance.data["review"] = True
             families = instance.data.setdefault("families", [])
             if "review" not in families:

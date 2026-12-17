@@ -30,15 +30,32 @@ except Exception as exc:  # noqa: BLE001
     SKIP_REASON = f"ayon-core with Qt isn't importable: {exc}"
 else:
     SKIP_REASON = ""
-    # Use the real `ayon_comfyui` package, see `test_pickers_ayon_core.py`,
-    # unless that already imported it: its tests hold on to those modules.
-    if getattr(sys.modules.get("ayon_comfyui"), "__file__", None) is None:
-        for _name in [
-            name for name in sys.modules
-            if name == "ayon_comfyui" or name.startswith("ayon_comfyui.")
-        ]:
-            del sys.modules[_name]
+
+_other_modules: dict = {}
+
+
+def _pop_ayon_comfyui_modules() -> dict:
+    return {
+        name: sys.modules.pop(name) for name in list(sys.modules)
+        if name == "ayon_comfyui" or name.startswith("ayon_comfyui.")
+    }
+
+
+def setUpModule() -> None:  # noqa: N802
+    """Use the real `ayon_comfyui` package, see `test_pickers_ayon_core.py`."""
+    if SKIP_REASON:
+        return
+    _other_modules.update(_pop_ayon_comfyui_modules())
     sys.path.insert(0, str(_stubs.CLIENT_DIR))
+
+
+def tearDownModule() -> None:  # noqa: N802
+    if SKIP_REASON:
+        return
+    _pop_ayon_comfyui_modules()
+    sys.modules.update(_other_modules)
+    sys.path.remove(str(_stubs.CLIENT_DIR))
+
 
 CREATORS = {
     "image": "CreateImage",

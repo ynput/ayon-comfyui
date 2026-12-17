@@ -187,6 +187,8 @@ async def main():
         # wrong credential / unknown session / bad protocol / bad code
         t, r = await tab_connect(s, credential={"session": sid, "sig": "x"})
         check(r.get("code") == 4001, "forged credential rejected")
+        t, r = await tab_connect(s, credential={"session": sid, "sig": "é"})
+        check(r.get("code") == 4001, "non-ASCII credential rejected")
         t, r = await tab_connect(
             s, credential={"session": "0" * 32, "sig": "x"})
         check(r.get("code") == 4004, "unknown session 4004")

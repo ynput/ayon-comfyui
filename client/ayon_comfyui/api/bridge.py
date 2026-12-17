@@ -10,6 +10,8 @@ ComfyUI process when AYON launched it, and the lifetime of the session:
   small "AYON - ComfyUI" window explains why, lets the artist reopen the
   ComfyUI tab, or quit the session. Nothing quits on its own, so a
   discarded tab, sleep or a network blip never kill a running ComfyUI.
+  Closing that window quits the session, after asking, so it never keeps
+  running unseen.
 """
 
 from __future__ import annotations
@@ -357,7 +359,12 @@ class ComfyUIBridge(QtCore.QObject):
             else:
                 show = now - self._disconnected_at > TAB_GRACE_SECONDS
         elif not self.client.tab_connected and self._no_tab_since:
-            show = now - self._no_tab_since > self._tab_grace
+            # When AYON doesn't open the browser, the artist needs the
+            # pairing code from this window to pair the first tab.
+            show = (
+                not (self._open_browser or self._had_tab)
+                or now - self._no_tab_since > self._tab_grace
+            )
         if show and self.client.registered:
             # Pairing codes expire; keep the one on display usable.
             self.ensure_pairing_code()
@@ -410,7 +417,6 @@ class ComfyUIBridge(QtCore.QObject):
                     self.open_tab()
                 else:
                     self.new_pairing_code()
-                    self._window.set_wanted(True)
         elif event == "disconnected":
             self._disconnected_at = now
             # A restarted ComfyUI forgot the pairing codes it handed out.
@@ -542,8 +548,6 @@ class SessionWindow(QtWidgets.QWidget):
         super().__init__(None)
         self._bridge = bridge
         self._wanted = False
-        # Closed by the artist: stay hidden until the situation changes.
-        self._dismissed = False
         self.setWindowTitle("AYON - ComfyUI")
         self.setMinimumWidth(460)
         try:
@@ -595,21 +599,19 @@ class SessionWindow(QtWidgets.QWidget):
 
     def set_wanted(self, wanted: bool) -> None:  # noqa: FBT001
         """Show or hide the window, keeping it up to date."""
-        if not wanted:
-            self._dismissed = False
         if wanted == self._wanted:
             if wanted and self.isVisible():
                 self.update_view()
             return
         self._wanted = wanted
-        if wanted and not self._dismissed:
+        if wanted:
             if self._bridge.client.registered:
                 self._bridge.ensure_pairing_code()
             self.update_view()
             self.show()
             self.raise_()
             self.activateWindow()
-        elif not wanted:
+        else:
             self.hide()
 
     def update_view(self) -> None:
@@ -632,12 +634,29 @@ class SessionWindow(QtWidgets.QWidget):
             self._code_label, self._code, self._link_label, self._link
         ):
             widget.setVisible(has_code)
-        self._code.setText(bridge.pairing_code)
-        self._link.setText(bridge.pairing_url)
+        # `setText` clears the selection, even for the same text.
+        for line_edit, text in (
+            (self._code, bridge.pairing_code),
+            (self._link, bridge.pairing_url),
+        ):
+            if line_edit.text() != text:
+                line_edit.setText(text)
         self._open_btn.setEnabled(registered)
 
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:  # noqa: N802
-        # Closing the window only hides it; the session keeps running.
-        if self._wanted:
-            self._dismissed = True
+        if not self._wanted:
+            super().closeEvent(event)
+            return
+        # Without a tab this window is the only way back into the session.
+        answer = QtWidgets.QMessageBox.question(
+            self,
+            "AYON - ComfyUI",
+            "Quit the AYON session? A ComfyUI that AYON started stops too."
+            "\n\nTo keep working instead, choose No and reopen the ComfyUI "
+            "tab.",
+        )
+        if answer != QtWidgets.QMessageBox.StandardButton.Yes:
+            event.ignore()
+            return
         super().closeEvent(event)
+        self._bridge.shutdown()
