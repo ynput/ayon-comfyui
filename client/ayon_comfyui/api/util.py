@@ -4,8 +4,22 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import shutil
 from functools import wraps
 from typing import Any, Callable, Coroutine
+from urllib.request import ProxyHandler, build_opener
+
+_NO_PROXY_OPENER = build_opener(ProxyHandler({}))
+
+
+def download(url: str, destination: str) -> None:
+    """Save the file at `url` on ComfyUI to `destination`.
+
+    Ignores HTTP proxy settings, like the addon's other ComfyUI requests
+    (aiohttp): a studio proxy can't reach a ComfyUI on the artist's machine.
+    """
+    with _NO_PROXY_OPENER.open(url) as response, open(destination, "wb") as f:
+        shutil.copyfileobj(response, f, 8 * 1024)
 
 
 # REALLY EVIL
