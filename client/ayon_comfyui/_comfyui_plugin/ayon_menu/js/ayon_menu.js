@@ -723,6 +723,11 @@ async function begin_save_workfile(data) {
   const target = target_workflow(data)
   const workflow = target.workflow
   const warnings = []
+  if (workflow && !target.active) {
+    // Fails for a tab ComfyUI didn't load (e.g. after a page reload), before
+    // renaming it to a workfile that then isn't written.
+    stored_state(workflow)
+  }
 
   // Saving in place: the host asked for the workflow's workfile path
   // earlier, so make sure it still is (e.g. the user switched tabs since).
