@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Any
 
 from qtpy import QtCore, QtGui, QtWidgets
 
+from ayon_comfyui.api import comfy_publish
 from ayon_comfyui.api.bridge_client import (
     ADDON_VERSION,
     PROTOCOL,
@@ -151,6 +152,9 @@ class ComfyUIBridge(QtCore.QObject):
             "requestSaveWorkfile", self._handle_request_save
         )
         self.client.register_handler("pingAyonMenu", self._handle_ping)
+        self.client.register_handler(
+            "reportRun", comfy_publish.RUN_REPORTS.report
+        )
 
         self._started_at = time.monotonic()
         self._ever_connected = False

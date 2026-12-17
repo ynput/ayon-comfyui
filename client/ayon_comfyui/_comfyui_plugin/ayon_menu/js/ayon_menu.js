@@ -1,6 +1,7 @@
 import { app } from "../../scripts/app.js";
 import { AyonBridge, PROTOCOL, bridge_ws_url } from "./lib/ayon_bridge.js";
 import { queue_output_nodes } from "./lib/ayon_queue.js";
+import { report_runs } from "./lib/ayon_runs.js";
 
 const AYON_EXTENSION_NAME = "AYON.ComfyMenu"
 const AYON_SAVE_WORKFILE_COMMAND_ID = "AYON.SaveWorkfile"
@@ -1221,6 +1222,7 @@ app.registerExtension({
         bridge.addEventListener("notice", (event) => {
           show_toast("warn", event.detail, 10000)
         })
+        report_runs(app.api, (report) => bridge.call("reportRun", report))
 
         // The API-format prompt of the active workflow, made by the
         // frontend's own conversion (bypass, subgraphs, reroutes,

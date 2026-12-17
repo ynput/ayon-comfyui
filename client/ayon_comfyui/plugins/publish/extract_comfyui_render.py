@@ -126,16 +126,13 @@ class ExtractComfyUIRender(pyblish.api.ContextPlugin):
                 f"ComfyUI is rendering {products} for publishing.\n"
                 "Cancel here, or in ComfyUI's queue, to stop it."
             ) as waiter:
-
-                def log_progress(message: str) -> None:
-                    self.log.info(message)
-                    waiter.progress(message)
-
                 entry = comfy_publish.wait_for_prompt(
                     http,
                     prompt_id,
                     timeout=self.timeout,
-                    log_progress=log_progress,
+                    prompt=api_prompt["prompt"],
+                    log_progress=self.log.info,
+                    show_status=waiter.progress,
                     sleep=waiter.sleep,
                 )
             finished = True

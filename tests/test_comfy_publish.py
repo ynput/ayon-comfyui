@@ -248,6 +248,142 @@ class WaitTests(unittest.TestCase):
         self.assertIsNone(cp.queue_state(queue, "c"))
 
 
+class SimulatedRun:
+    """ComfyUI running "abc" until `ends`, on a simulated clock.
+
+    ComfyUI writes the history `HISTORY_DELAY` after the run ended, and the
+    tab's report that it ended (if `tab`) arrives `REPORT_DELAY` after it.
+    Each HTTP request takes `LATENCY`.
+    """
+
+    HISTORY_DELAY = 0.002
+    REPORT_DELAY = 0.01
+    LATENCY = 0.003
+
+    def __init__(self, ends, *, tab=True, pending_until=0.0):
+        self.now = 0.0
+        self.ends = ends
+        self.tab = tab
+        self.pending_until = pending_until
+        self.reported = False
+
+    def http_json(self, _method, path, **_kwargs):
+        self.now += self.LATENCY
+        done = self.now >= self.ends + self.HISTORY_DELAY
+        if path == "/history/abc":
+            return {"abc": history_entry("abc")} if done else {}
+        if self.now < self.pending_until:
+            return {"id": "abc", "status": "pending"}
+        return {"id": "abc", "status": "completed" if done else "in_progress"}
+
+    def sleep(self, seconds):
+        self.now += seconds
+        report_at = self.ends + self.REPORT_DELAY
+        if self.tab and not self.reported and self.now >= report_at:
+            self.reported = True
+            cp.RUN_REPORTS.report(
+                {"type": "execution_success", "prompt_id": "abc"}
+            )
+
+    def clock(self):
+        return self.now
+
+    def wait(self, **kwargs):
+        """Return how long after the run ended the wait returned."""
+        cp.wait_for_prompt(
+            self, "abc", sleep=self.sleep, clock=self.clock, **kwargs
+        )
+        return self.now - self.ends
+
+
+# Ends of runs, in seconds after AYON queued them.
+RUN_ENDS = (0.1, 0.7, 1.7, 4.2, 9.9, 23.5, 61.0, 300.4)
+
+
+class WaitAfterRunTests(unittest.TestCase):
+    """How soon the wait for a run returns once the run ended."""
+
+    def late(self, **kwargs):
+        return [SimulatedRun(ends, **kwargs).wait() for ends in RUN_ENDS]
+
+    def test_returns_right_after_the_tab_reports_the_end(self):
+        for late in self.late():
+            self.assertLess(late, cp.REPORT_CHECK_INTERVAL + 0.02)
+
+    def test_without_the_tab_reads_the_history_every_second(self):
+        for late in self.late(tab=False):
+            self.assertLess(late, 1.0 + 0.01)
+
+    def test_waits_less_than_with_the_old_backoff(self):
+        old = [
+            SimulatedRun(ends, tab=False).wait(
+                poll_interval=1.0, max_poll_interval=5.0
+            )
+            for ends in RUN_ENDS
+        ]
+        self.assertGreater(max(old), 3.0)
+        self.assertLess(max(self.late()), max(old) / 50)
+        self.assertLess(max(self.late(tab=False)), max(old) / 3)
+
+
+class RunStatusTests(unittest.TestCase):
+    PROMPT = {"3": {"class_type": "KSampler", "inputs": {}}}
+
+    def status(self, state, report=None):
+        return cp.run_status(state, report or {}, self.PROMPT)
+
+    def test_states(self):
+        self.assertEqual(self.status("pending"), "Waiting in ComfyUI's queue")
+        self.assertEqual(
+            self.status("pending, 2 ahead"),
+            "Waiting in ComfyUI's queue (2 ahead)",
+        )
+        self.assertEqual(self.status("running"), "Running")
+        self.assertEqual(self.status(None), "Waiting for ComfyUI")
+
+    def test_running_node_of_the_tab(self):
+        report = {"node": "3", "value": 12, "max": 20}
+        self.assertEqual(
+            self.status("running", report), "Running node 3 (KSampler): 12/20"
+        )
+        self.assertEqual(
+            self.status("running", {"node": "9", "value": 0, "max": 1}),
+            "Running node 9",
+        )
+
+    def test_shows_the_state_at_once(self):
+        shown = []
+        run = SimulatedRun(10.0, tab=False, pending_until=0.5)
+        run.wait(show_status=shown.append)
+        self.assertEqual(shown, ["Waiting in ComfyUI's queue", "Running"])
+
+    def test_shows_what_the_tab_reports(self):
+        shown = []
+        run = SimulatedRun(2.0, tab=False)
+
+        def sleep(seconds):
+            run.sleep(seconds)
+            if 0.5 <= run.now < 0.56:
+                cp.RUN_REPORTS.report({
+                    "type": "progress_state", "prompt_id": "abc",
+                    "node": "3", "value": 4, "max": 20,
+                })
+
+        cp.wait_for_prompt(
+            run, "abc", prompt=self.PROMPT, sleep=sleep, clock=run.clock,
+            show_status=shown.append,
+        )
+        self.assertEqual(shown, ["Running", "Running node 3 (KSampler): 4/20"])
+
+    def test_keeps_reports_only_while_waiting(self):
+        report = {"type": "execution_success", "prompt_id": "x"}
+        self.assertFalse(cp.RUN_REPORTS.report(report))
+        with cp.RUN_REPORTS.watch("x"):
+            self.assertTrue(cp.RUN_REPORTS.report(report))
+            self.assertEqual(cp.RUN_REPORTS.get("x"), {"ended": True})
+        self.assertEqual(cp.RUN_REPORTS.get("x"), {})
+
+
 class PartialPromptTests(unittest.TestCase):
     def test_node_errors_on_200_cancel_and_fail(self):
         # ComfyUI queues a prompt when one output validates and silently

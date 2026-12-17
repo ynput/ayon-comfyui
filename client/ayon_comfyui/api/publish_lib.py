@@ -87,13 +87,13 @@ class RenderWait:
     publish. Without a Qt application (e.g. a headless publish) it just
     sleeps.
 
-    Use as a context manager; pass `sleep` and `progress` to
-    `comfy_publish.wait_for_prompt`.
+    Use as a context manager; pass `sleep`, and `progress` as
+    `show_status`, to `comfy_publish.wait_for_prompt`.
     """
 
     def __init__(self, text: str) -> None:
         self._text = text
-        self._status = "queued"
+        self._status = "Waiting for ComfyUI"
         self._started = time.monotonic()
         self._dialog = None
         self._app = None
