@@ -83,7 +83,8 @@ def load_creator(module_name, class_name, instances=()):
 
 class ProductNameTests(unittest.TestCase):
     """The product name is the one AYON built from the product name
-    profiles, without a prefix or unique name of the creator's own."""
+    profiles, without a prefix or unique name of the creator's own. Products
+    in other folders may share it: save nodes write per instance."""
 
     CREATORS = (
         ("create_image", "CreateImage", "imageMain"),
@@ -111,19 +112,20 @@ class ProductNameTests(unittest.TestCase):
                     & set(node["creator_attributes"])
                 )
 
-    def test_creators_refuse_a_product_name_in_use(self):
+    def test_creators_allow_a_product_name_in_use(self):
         for module_name, class_name, product_name in self.CREATORS:
             with self.subTest(class_name):
                 creator_cls = load_creator(module_name, class_name)
                 existing = {
                     "productType": creator_cls.product_type,
                     "productName": product_name,
+                    "folderPath": "/shots/sh010",
                 }
                 creator_cls = load_creator(
                     module_name, class_name, instances=[existing]
                 )
-                with self.assertRaisesRegex(Exception, "another variant"):
-                    self.create(creator_cls(), product_name)
+                node = self.create(creator_cls(), product_name)
+                self.assertEqual(node["productName"], product_name)
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ from ayon_core.lib import (
     MaterialSymbolsIcon,
     NumberDef,
 )
-from ayon_core.pipeline import CreatedInstance, CreatorError
+from ayon_core.pipeline import CreatedInstance
 
 
 class CreateVideo(ComfyUICreator):
@@ -64,22 +64,6 @@ class CreateVideo(ComfyUICreator):
                 "creator_attributes": creator_attributes,
             }
         )
-
-        # Check for collisions with existing names.
-        instances = [
-            instance
-            for instance in list_instances()
-            if instance.get("productType") == self.product_type
-        ]
-
-        if any(
-            instance.get("productName") == product_name
-            for instance in instances
-        ):
-            raise CreatorError(
-                "This workflow already has a product named "
-                f"'{product_name}'. Pick another variant."
-            )
 
         new_instance = CreatedInstance(
             self.product_type, product_name, data, self

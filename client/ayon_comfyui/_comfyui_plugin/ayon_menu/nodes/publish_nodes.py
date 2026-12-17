@@ -21,7 +21,7 @@ from torch import Tensor
 
 def get_filename_prefix(ayon_json: dict) -> str:
     product_name = ayon_json["productName"]
-    return f"AYON/{product_name}/{product_name}"
+    return f"AYON/{ayon_json['instance_id']}/{product_name}"
 
 
 class AyonSaveNode(io.ComfyNode):

@@ -6,7 +6,7 @@ from typing import Any
 from ayon_comfyui.api.pipeline import list_instances
 from ayon_comfyui.api.plugin import ComfyUICreator
 from ayon_core.lib import BoolDef, MaterialSymbolsIcon, NumberDef
-from ayon_core.pipeline import CreatedInstance, CreatorError
+from ayon_core.pipeline import CreatedInstance
 
 
 class CreateImage(ComfyUICreator):
@@ -47,22 +47,6 @@ class CreateImage(ComfyUICreator):
                 "creator_attributes": creator_attributes,
             }
         )
-
-        # Check for collisions with existing names.
-        instances = [
-            instance
-            for instance in list_instances()
-            if instance.get("productType") == self.product_type
-        ]
-
-        if any(
-            instance.get("productName") == product_name
-            for instance in instances
-        ):
-            raise CreatorError(
-                "This workflow already has a product named "
-                f"'{product_name}'. Pick another variant."
-            )
 
         new_instance = CreatedInstance(
             self.product_type, product_name, data, self
