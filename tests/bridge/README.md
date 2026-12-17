@@ -11,6 +11,7 @@ embedded Python.
 python tests/bridge/test_relay.py
 python tests/bridge/test_client.py
 python tests/bridge/test_version.py
+python tests/bridge/test_session_window.py
 ```
 
 Each prints a `PASS`/`FAIL` line per check and exits non-zero on failure.
@@ -34,3 +35,6 @@ pytest tests
 - `test_version.py`: the plugin's `version.py` has the addon version of
   `package.py`, like the addon's own `version.py`, and `create_package.py`
   writes both.
+- `test_session_window.py`: the "AYON - ComfyUI" session window, offscreen
+  with a fake connection: closing it asks to quit the session. Also needs
+  qtpy and a Qt binding; skipped without them.

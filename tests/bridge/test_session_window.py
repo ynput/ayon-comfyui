@@ -1,0 +1,135 @@
+"""Tests for the "AYON - ComfyUI" session window of the AYON host.
+
+Drives `ComfyUIBridge` (see `client/ayon_comfyui/api/bridge.py`) with a fake
+connection, offscreen. Needs aiohttp, qtpy and a Qt binding, but not AYON:
+
+    python tests/bridge/test_session_window.py
+"""
+
+import concurrent.futures
+import importlib.util
+import os
+import sys
+import types
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+try:
+    from qtpy import QtWidgets
+except ImportError:  # e.g. ComfyUI's embedded Python
+    QtWidgets = None
+
+REPO = Path(__file__).resolve().parents[2]
+API = REPO / "client/ayon_comfyui/api"
+FAILS = []
+
+
+def check(cond, label):
+    print(("PASS " if cond else "FAIL ") + label)
+    if not cond:
+        FAILS.append(label)
+
+
+def load_bridge_module():
+    """Load `api/bridge.py` with stand-ins for what needs AYON."""
+    for name, path in (
+        ("ayon_comfyui", API.parent),
+        ("ayon_comfyui.api", API),
+    ):
+        package = types.ModuleType(name)
+        package.__path__ = [str(path)]
+        sys.modules[name] = package
+    menu_actions = types.ModuleType("ayon_comfyui.api.menu_actions")
+    menu_actions.TOOL_NAMES = frozenset()
+    menu_actions.save_current_workfile = lambda: None
+    menu_actions.show_tool_by_name = lambda name: None
+    sys.modules[menu_actions.__name__] = menu_actions
+    rpc_stub = types.ModuleType("ayon_comfyui.api.rpc_stub")
+    rpc_stub.RPCStub = lambda client: None
+    sys.modules[rpc_stub.__name__] = rpc_stub
+
+    spec = importlib.util.spec_from_file_location(
+        "ayon_comfyui.api.bridge", API / "bridge.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    mod.get_session_info = lambda: {"project": "test"}
+    return mod
+
+
+class FakeClient:
+    """The parts of `BridgeClient` the bridge uses, without a connection."""
+
+    def __init__(self):
+        self.registered = True
+        self.tab_connected = False
+        self.info = {}
+        self.codes = 0
+
+    def call_nowait(self, method, params=None, timeout=None):
+        future = concurrent.futures.Future()
+        if method is None:
+            self.codes += 1
+            future.set_result(f"code{self.codes}")
+        else:
+            future.set_result(None)
+        return future
+
+    def pairing_url(self, code):
+        return f"http://127.0.0.1:8191/ayon/pair#code={code}"
+
+    def stop(self):
+        pass
+
+
+def make_bridge(bridge_mod, **kwargs):
+    bridge = bridge_mod.ComfyUIBridge("http://127.0.0.1:8191", **kwargs)
+    bridge.client = FakeClient()
+    return bridge
+
+
+def answer_quit(answer):
+    QtWidgets.QMessageBox.question = staticmethod(
+        lambda *args, **kwargs: answer)
+
+
+def main():
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    bridge_mod = load_bridge_module()
+    Yes = QtWidgets.QMessageBox.StandardButton.Yes
+    No = QtWidgets.QMessageBox.StandardButton.No
+
+    # The tab closed, the window shows; closing it asks to quit.
+    bridge = make_bridge(bridge_mod)
+    quits = []
+    bridge.shutdown = lambda: quits.append(True)
+    window = bridge._window
+    window.set_wanted(True)
+    answer_quit(No)
+    window.close()
+    check(window.isVisible() and not quits,
+          "closing the window and answering No keeps it open")
+    answer_quit(Yes)
+    window.close()
+    check(not window.isVisible() and quits,
+          "closing the window and answering Yes quits the session")
+
+    window.set_wanted(False)
+    app.processEvents()
+    print("FAILURES:", FAILS or "none")
+    return 1 if FAILS else 0
+
+
+def test_session_window():
+    """Run all session window checks (for pytest)."""
+    if QtWidgets is None:
+        import pytest
+        pytest.skip("needs qtpy and a Qt binding")
+    assert main() == 0, FAILS
+
+
+if __name__ == "__main__":
+    if QtWidgets is None:
+        print("SKIP: needs qtpy and a Qt binding")
+        sys.exit(0)
+    sys.exit(main())

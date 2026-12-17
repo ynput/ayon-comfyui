@@ -10,6 +10,8 @@ ComfyUI process when AYON launched it, and the lifetime of the session:
   small "AYON - ComfyUI" window explains why, lets the artist reopen the
   ComfyUI tab, or quit the session. Nothing quits on its own, so a
   discarded tab, sleep or a network blip never kill a running ComfyUI.
+  Closing that window quits the session, after asking, so it never keeps
+  running unseen.
 """
 
 from __future__ import annotations
@@ -511,8 +513,6 @@ class SessionWindow(QtWidgets.QWidget):
         super().__init__(None)
         self._bridge = bridge
         self._wanted = False
-        # Closed by the artist: stay hidden until the situation changes.
-        self._dismissed = False
         self.setWindowTitle("AYON - ComfyUI")
         self.setMinimumWidth(460)
         try:
@@ -564,21 +564,19 @@ class SessionWindow(QtWidgets.QWidget):
 
     def set_wanted(self, wanted: bool) -> None:  # noqa: FBT001
         """Show or hide the window, keeping it up to date."""
-        if not wanted:
-            self._dismissed = False
         if wanted == self._wanted:
             if wanted and self.isVisible():
                 self.update_view()
             return
         self._wanted = wanted
-        if wanted and not self._dismissed:
+        if wanted:
             if self._bridge.client.registered:
                 self._bridge.ensure_pairing_code()
             self.update_view()
             self.show()
             self.raise_()
             self.activateWindow()
-        elif not wanted:
+        else:
             self.hide()
 
     def update_view(self) -> None:
@@ -606,7 +604,19 @@ class SessionWindow(QtWidgets.QWidget):
         self._open_btn.setEnabled(registered)
 
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:  # noqa: N802
-        # Closing the window only hides it; the session keeps running.
-        if self._wanted:
-            self._dismissed = True
+        if not self._wanted:
+            super().closeEvent(event)
+            return
+        # Without a tab this window is the only way back into the session.
+        answer = QtWidgets.QMessageBox.question(
+            self,
+            "AYON - ComfyUI",
+            "Quit the AYON session? A ComfyUI that AYON started stops too."
+            "\n\nTo keep working instead, choose No and reopen the ComfyUI "
+            "tab.",
+        )
+        if answer != QtWidgets.QMessageBox.StandardButton.Yes:
+            event.ignore()
+            return
         super().closeEvent(event)
+        self._bridge.shutdown()
