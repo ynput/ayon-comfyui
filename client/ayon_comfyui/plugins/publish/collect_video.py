@@ -15,7 +15,6 @@ import pyblish.api
 from ayon_comfyui.api.rpc_stub import PublishType
 from ayon_core.lib.transcoding import get_ffprobe_data
 from ayon_core.pipeline import registered_host
-from ayon_core.pipeline.publish import PublishError
 from ayon_core.pipeline.publish.lib import get_instance_staging_dir
 
 if TYPE_CHECKING:
@@ -140,13 +139,9 @@ class CollectVideo(pyblish.api.InstancePlugin):
             instance.data, publish_type=PublishType.VIDEO
         )
         if not image_urls:
-            product_name = instance.data["productName"]
-            msg = (
-                f"No video to publish for '{product_name}': its node has"
-                " no output yet. Run the workflow in ComfyUI, then publish"
-                " again."
-            )
-            raise PublishError(msg)
+            # Reported to the artist by `ValidateOutputs`
+            self.log.warning("Node has no video to publish.")
+            return
 
         video_info = VideoInfo()
         video_exts = {".mp4", ".webm"}
