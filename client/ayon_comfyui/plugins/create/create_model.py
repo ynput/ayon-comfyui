@@ -2,15 +2,12 @@ from __future__ import annotations
 
 import inspect
 import re
-from typing import TYPE_CHECKING, Any, ClassVar
-
-if TYPE_CHECKING:
-    from ayon_core.pipeline.create.context import CreateContext
+from typing import Any, ClassVar
 
 from ayon_comfyui.api.pipeline import list_instances
 from ayon_comfyui.api.plugin import ComfyUICreator
 from ayon_comfyui.api.rpc_stub import PublishType
-from ayon_core.lib import BoolDef, EnumDef, TextDef
+from ayon_core.lib import BoolDef, EnumDef, MaterialSymbolsIcon, TextDef
 from ayon_core.pipeline import CreatedInstance, CreatorError
 from ayon_core.pipeline.create import PRODUCT_NAME_ALLOWED_SYMBOLS
 
@@ -35,7 +32,7 @@ class CreateModel(ComfyUICreator):
         "glb": "glb (uses hunyuan's glb exporter)",
     }
 
-    icon = "gears"
+    icon = MaterialSymbolsIcon("language")
 
     enabled = True
 
@@ -51,11 +48,6 @@ class CreateModel(ComfyUICreator):
         unique_name: str = pre_create_data.get("unique_name")
         fallback_format: str = pre_create_data.get("fallback_format")
 
-        context: CreateContext = self.create_context
-        project_name = context.get_current_project_name()
-        folder_path = context.get_current_folder_path()
-        task_name = context.get_current_task_name()
-
         if not use_unique_name:
             unique_name = ""
 
@@ -63,15 +55,6 @@ class CreateModel(ComfyUICreator):
 
         unique_name = re.sub(
             f"[^{PRODUCT_NAME_ALLOWED_SYMBOLS}]+", "", unique_name
-        )
-
-        data.update(
-            {
-                "folderPath": folder_path,
-                "task": task_name,
-                "variant": self.default_variant,
-                "projectName": project_name,
-            }
         )
 
         product_name = self.get_full_product_name(
