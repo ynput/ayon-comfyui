@@ -356,7 +356,12 @@ class ComfyUIBridge(QtCore.QObject):
             else:
                 show = now - self._disconnected_at > TAB_GRACE_SECONDS
         elif not self.client.tab_connected and self._no_tab_since:
-            show = now - self._no_tab_since > self._tab_grace
+            # When AYON doesn't open the browser, the artist needs the
+            # pairing code from this window to pair the first tab.
+            show = (
+                not (self._open_browser or self._had_tab)
+                or now - self._no_tab_since > self._tab_grace
+            )
         if show and self.client.registered:
             # Pairing codes expire; keep the one on display usable.
             self.ensure_pairing_code()
@@ -409,7 +414,6 @@ class ComfyUIBridge(QtCore.QObject):
                     self.open_tab()
                 else:
                     self.new_pairing_code()
-                    self._window.set_wanted(True)
         elif event == "disconnected":
             self._disconnected_at = now
             # A restarted ComfyUI forgot the pairing codes it handed out.

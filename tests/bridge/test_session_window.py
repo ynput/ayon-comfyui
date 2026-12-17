@@ -99,6 +99,22 @@ def main():
     Yes = QtWidgets.QMessageBox.StandardButton.Yes
     No = QtWidgets.QMessageBox.StandardButton.No
 
+    # Without opening the browser, the window shows the code to pair with.
+    bridge = make_bridge(bridge_mod, open_browser=False)
+    bridge._handle_event("connected", {"tab_connected": False})
+    window = bridge._window
+    check(window.isVisible() and window._code.text() == "code1",
+          "without opening the browser, the pairing code shows at once")
+    bridge._update_state()
+    check(window.isVisible(), "...and stays shown")
+    bridge.client.tab_connected = True
+    bridge._handle_event("tab_connected", {})
+    check(not window.isVisible(), "...until a tab connects")
+    bridge.client.tab_connected = False
+    bridge._handle_event("tab_disconnected", {})
+    check(not window.isVisible(),
+          "after a tab was connected, the window waits for the grace time")
+
     # The tab closed, the window shows; closing it asks to quit.
     bridge = make_bridge(bridge_mod)
     quits = []
