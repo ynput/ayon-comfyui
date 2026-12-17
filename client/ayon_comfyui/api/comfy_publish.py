@@ -540,7 +540,8 @@ def find_latest_run(
 
     Raises:
         PublishError: When a prompt newer than the match is still queued or
-            running, since it would probably make newer outputs.
+            running, since it would probably make newer outputs, or it just
+            finished but ComfyUI's history doesn't have it yet.
     """
     cache = {} if cache is None else cache
     best: tuple[int, Run] | None = None
@@ -553,8 +554,17 @@ def find_latest_run(
             entry = cache.get(prompt_id)
             if entry is None:
                 entry = _history_entry(http, prompt_id)
+            if entry is None and _check_not_running(http, prompt_id):
+                # It finished after the history was read.
+                entry = _history_entry(http, prompt_id)
+                if entry is None:
+                    msg = (
+                        f"A newer ComfyUI run of this workflow ({prompt_id}) "
+                        "just finished, but isn't in ComfyUI's history yet. "
+                        "Publish again."
+                    )
+                    raise PublishError(msg)
             if entry is None:
-                _check_not_running(http, prompt_id)
                 continue
             cache[prompt_id] = entry
             found = _run_in_entry(prompt_id, entry, instance_id)
@@ -575,7 +585,12 @@ def _history_entry(http: Http, prompt_id: str) -> dict | None:
     return entry if isinstance(entry, dict) else None
 
 
-def _check_not_running(http: Http, prompt_id: str) -> None:
+def _check_not_running(http: Http, prompt_id: str) -> bool:
+    """Return whether a run missing from the history just finished.
+
+    Raises:
+        PublishError: While it is still queued or running.
+    """
     try:
         state = job_state(http, prompt_id)
     except BridgeError as exc:
@@ -587,6 +602,7 @@ def _check_not_running(http: Http, prompt_id: str) -> None:
             "'Recook on publish'."
         )
         raise PublishError(msg)
+    return state == "finishing"
 
 
 def _run_in_entry(

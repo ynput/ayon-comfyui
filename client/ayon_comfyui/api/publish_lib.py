@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import time
+from typing import TYPE_CHECKING
 
 from ayon_comfyui.api.bridge import get_bridge
 from ayon_comfyui.api.comfy_http import ComfyHttp
 from ayon_comfyui.api.comfy_publish import PublishError
+
+if TYPE_CHECKING:
+    import pyblish.api
 
 #: Families of the instances made by the AYON save nodes' creators.
 OUTPUT_FAMILIES = ["image", "render", "model"]
@@ -14,6 +18,18 @@ OUTPUT_FAMILIES = ["image", "render", "model"]
 #: `instance.data` key with the ComfyUI run of an output instance:
 #: {promptId, prompt, workflow, outputNodeId, recooked, outputs}.
 COMFYUI_KEY = "comfyui"
+
+
+def get_product_base_type(instance: pyblish.api.Instance) -> str | None:
+    """Return the product base type, e.g. "image", that plugins act on.
+
+    A custom product type (e.g. "conceptArt") has the base type of the
+    creator that made it; without a base type it is the product type.
+    """
+    return (
+        instance.data.get("productBaseType")
+        or instance.data.get("productType")
+    )
 
 
 def split_api_prompt(api_prompt: dict) -> tuple[dict, dict]:

@@ -159,8 +159,11 @@ def check_plugin(base_url: str, timeout: float = 5.0) -> dict:
     """
     check_url(base_url)
     url = join_url(base_url, "/ayon/info")
+    # Like the bridge websocket (aiohttp ignores proxy environment
+    # variables), never go through an HTTP proxy.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as response:  # noqa: S310
+        with opener.open(url, timeout=timeout) as response:
             info = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         if exc.code == 404:  # noqa: PLR2004

@@ -339,6 +339,27 @@ class CollectTests(unittest.TestCase):
         with self.assertRaisesRegex(cp.PublishError, "still running"):
             cp.find_latest_run(http, INSTANCE, ["new", "old"])
 
+    def test_newer_run_that_finished_meanwhile_is_read_again(self):
+        # Not in the history yet, but done by the time its job is read.
+        http = FakeHttp({
+            ("GET", "/history/new"): [{}, {"new": history_entry(
+                "new", finished=200)}],
+            ("GET", "/api/jobs/new"): {"id": "new", "status": "completed"},
+            ("GET", "/history/old"): {"old": history_entry(
+                "old", finished=100)},
+        })
+        run = cp.find_latest_run(http, INSTANCE, ["new", "old"])
+        self.assertEqual(run.prompt_id, "new")
+
+    def test_newer_finished_run_missing_from_history_is_an_error(self):
+        http = FakeHttp({
+            ("GET", "/history/new"): {},
+            ("GET", "/api/jobs/new"): {"id": "new", "status": "completed"},
+            ("GET", "/history/old"): {"old": history_entry("old")},
+        })
+        with self.assertRaisesRegex(cp.PublishError, "just finished"):
+            cp.find_latest_run(http, INSTANCE, ["new", "old"])
+
     def test_upstream_ignores_ayon_inputs(self):
         prompt = {
             "1": {"class_type": "EmptyImage", "inputs": {"width": 8}},
