@@ -108,7 +108,7 @@ class RPCClientStub:  # noqa: PLR0904
         )
         self.loadWorkfile(
             workfile_json=workfile_json,
-            workfile_name=workfile.name,
+            workfile_name=workfile.stem,
             workfile_path=str(workfile),
         )
 
@@ -336,6 +336,32 @@ class RPCClientStub:  # noqa: PLR0904
 
         Returns `prompts`: `{prompt_id, workflow_path}` of the prompts the
         tab queued, newest first.
+        """
+
+    @tab_method()
+    def selectPublishNodes(self, *, instance_ids: list[str]) -> int:  # noqa: N802
+        """Call selectPublishNodes.
+
+        Selects and frames the publish nodes of the instance ids.
+        Returns the number of nodes found.
+        """
+
+    @tab_method()
+    def setPublishNodesRecook(  # noqa: N802
+        self, *, instance_ids: list[str], recook: bool
+    ) -> int:
+        """Call setPublishNodesRecook.
+
+        Sets "Recook on publish" on the publish nodes of the instance ids.
+        Returns the number of nodes found.
+        """
+
+    @tab_method(timeout=120.0)
+    def cookPublishNodes(self, *, instance_ids: list[str]) -> int:  # noqa: N802
+        """Call cookPublishNodes.
+
+        Queues the workflow for the publish nodes of the instance ids, as
+        the tab's own run. Returns the number of nodes found.
         """
 
     @tab_method()
@@ -934,3 +960,19 @@ class RPCStub:  # noqa : PLR0904
         if not isinstance(prompts, list):
             return []
         return [entry for entry in prompts if isinstance(entry, dict)]
+
+    def select_publish_nodes(self, instance_ids: list[str]) -> int:
+        """Select the publish nodes of the instances in ComfyUI."""
+        return self.client_stub.selectPublishNodes(instance_ids=instance_ids)
+
+    def set_publish_nodes_recook(
+        self, instance_ids: list[str], *, recook: bool
+    ) -> int:
+        """Set "Recook on publish" on the publish nodes of the instances."""
+        return self.client_stub.setPublishNodesRecook(
+            instance_ids=instance_ids, recook=recook
+        )
+
+    def cook_publish_nodes(self, instance_ids: list[str]) -> int:
+        """Queue the workflow for the publish nodes of the instances."""
+        return self.client_stub.cookPublishNodes(instance_ids=instance_ids)

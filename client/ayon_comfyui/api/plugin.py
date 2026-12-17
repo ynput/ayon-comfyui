@@ -113,7 +113,6 @@ class ComfyUIAutoCreator(AutoCreator):
                 "task": task_name,
                 "variant": self.default_variant,
                 "productName": product_name,
-                "projectName": project_name,
             }
             data.update(
                 self.get_dynamic_data(
@@ -152,7 +151,6 @@ class ComfyUIAutoCreator(AutoCreator):
             existing_instance["folderPath"] = folder_path
             existing_instance["task"] = task_name
             existing_instance["productName"] = product_name
-            existing_instance["projectName"] = project_name
 
 
 class ComfyUILoader(LoaderPlugin):
