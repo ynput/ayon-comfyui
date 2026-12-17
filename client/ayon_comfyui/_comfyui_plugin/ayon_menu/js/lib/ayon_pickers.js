@@ -652,7 +652,8 @@ export class LoadPicker {
     // AYON loads this instead of a load the node stopped waiting for.
     this.drop_late_token()
     setTimeout(() => {
-      if (this.applying !== token || !this.hub.pending.has(token)) {
+      if (this.applying !== token || !this.hub.pending.has(token) ||
+          !this.hub.pickers.has(this)) {
         return
       }
       // Let the artist pick again, but keep the answer's place: AYON may
@@ -700,7 +701,9 @@ export class LoadPicker {
       if (this.browse_token === token) {
         this.hub.pending.delete(token)
         this.browse_token = null
-        this.refresh()
+        if (this.hub.pickers.has(this)) {
+          this.refresh()
+        }
       }
     }, LOADER_TARGET_TTL_MS)
     try {
@@ -829,16 +832,10 @@ export class LoadPicker {
 
   // The node was removed. `live_pickers` stops refreshing it; a node that
   // is still in use (e.g. moved into a subgraph) registers again when used.
+  // Its loads stay pending: AYON's answer still updates a node in use, and
+  // tells the artist when the node is gone (`PickerHub.on_applied`).
   dispose() {
     this.generation += 1
-    for (const token of [this.applying, this.browse_token, this.late_token]) {
-      if (token) {
-        this.hub.pending.delete(token)
-      }
-    }
-    this.applying = null
-    this.browse_token = null
-    this.late_token = null
     this.hub.forget(this)
   }
 

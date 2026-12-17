@@ -181,8 +181,9 @@ function make_pick() {
   hub.toast = (severity, detail) => toasts.push([severity, detail])
   hub.call = async () => ({scheduled: true})
   const picker = new LoadPicker(node, hub)
-  // No AYON queries for the lists.
+  // Registered like `onNodeCreated` does, without AYON queries for lists.
   picker.refresh = async () => {}
+  hub.register(picker)
   picker.selection = {
     folder_id: "f", product_id: "p", product_name: "renderMain",
     version_mode: "latest", representation_name: "png",
@@ -381,3 +382,39 @@ test("a Loader load refreshes only the node it added", async () => {
   assert.deepEqual(refreshed, [added_picker])
   assert.equal(added_picker.widgets.product.value, "plateMain")
 })
+
+test("a load answered after the node's workflow was closed says so",
+  async () => {
+    const {node, context, hub, picker, toasts} = make_pick()
+    await with_long_timers(() => picker.apply())
+    const token = picker.applying
+    // Switching workflows clears the graph, which removes every node.
+    const root = node.graph
+    root.nodes.length = 0
+    node.graph = null
+    picker.dispose()
+    hub.app.rootGraph = {nodes: []}
+
+    const container = {container_uuid: "u1", representation: "r1"}
+    const answer = {token, container_json: JSON.stringify(container)}
+    assert.equal(hub.on_applied(answer), false)
+    assert.equal(toasts.length, 1)
+    assert.match(toasts[0][1], /after the node was removed/)
+    assert.equal(hub.pending.size, 0)
+    assert.equal(JSON.parse(context.widgets[0].value).containers.length, 0)
+  })
+
+test("a load answered after its node was disposed but kept updates it",
+  async () => {
+    const {node, hub, picker} = make_pick()
+    await with_long_timers(() => picker.apply())
+    const token = picker.applying
+    // E.g. ComfyUI removed and re-added the node: it is still in the graph.
+    picker.dispose()
+    hub.register(picker)
+
+    const container = {container_uuid: "u1", representation: "r1"}
+    assert.equal(hub.on_applied(
+      {token, container_json: JSON.stringify(container)}), true)
+    assert.deepEqual(JSON.parse(node.widgets[0].value), container)
+  })
