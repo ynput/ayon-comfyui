@@ -14,6 +14,7 @@ from ayon_comfyui.api.publish_lib import (
     COMFYUI_KEY,
     OUTPUT_FAMILIES,
     get_comfy_http,
+    get_product_base_type,
 )
 
 VIDEO_EXTENSIONS = {".mp4", ".webm"}
@@ -73,15 +74,15 @@ class ExtractComfyUIOutputs(pyblish.api.InstancePlugin):
             )
             raise KnownPublishError(msg)
         ext = exts.pop()
-        product_type = instance.data.get("productType")
-        self._check_extension(product_type, ext)
-        if product_type != "image" and len(names) > 1:
+        base_type = get_product_base_type(instance)
+        self._check_extension(base_type, ext)
+        if base_type != "image" and len(names) > 1:
             # Only image sequences are numbered frames; several videos or
             # models (a list input) don't make one representation.
             msg = (
                 f"'{instance.data.get('productName')}' got {len(names)} "
                 f"files ({', '.join(sorted(names))}), but a "
-                f"{product_type} product publishes one. Feed its AYON save "
+                f"{base_type} product publishes one. Feed its AYON save "
                 "node a single input."
             )
             raise KnownPublishError(msg)
@@ -93,14 +94,14 @@ class ExtractComfyUIOutputs(pyblish.api.InstancePlugin):
             "files": names[0] if len(names) == 1 else names,
             "stagingDir": staging_dir,
         }
-        if product_type in {"image", "render"}:
+        if base_type in {"image", "render"}:
             representation["tags"] = ["review"]
         representations.append(representation)
 
         thumbnail = None
         if thumbnail_names:
             thumbnail = thumbnail_names[0]
-        elif product_type == "image":
+        elif base_type == "image":
             thumbnail = names[0]
         if thumbnail:
             representations.append({
@@ -112,11 +113,11 @@ class ExtractComfyUIOutputs(pyblish.api.InstancePlugin):
             })
 
     @staticmethod
-    def _check_extension(product_type: str | None, ext: str) -> None:
+    def _check_extension(base_type: str | None, ext: str) -> None:
         allowed = {
             "render": VIDEO_EXTENSIONS,
             "model": MODEL_EXTENSIONS,
-        }.get(product_type)
+        }.get(base_type)
         if allowed is not None and ext not in allowed:
-            msg = f"Unexpected '{ext}' output for a {product_type} product."
+            msg = f"Unexpected '{ext}' output for a {base_type} product."
             raise KnownPublishError(msg)
