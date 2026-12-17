@@ -35,7 +35,11 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-_OPENER = urllib.request.build_opener(_NoRedirect)
+# Like the bridge websocket (aiohttp ignores proxy environment variables),
+# never go through an HTTP proxy.
+_OPENER = urllib.request.build_opener(
+    _NoRedirect, urllib.request.ProxyHandler({})
+)
 
 
 class ComfyHttp:
