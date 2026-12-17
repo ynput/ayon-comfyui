@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import inspect
-import re
 from typing import Any, ClassVar
 
 from ayon_comfyui.api.pipeline import list_instances
@@ -12,10 +11,8 @@ from ayon_core.lib import (
     EnumDef,
     MaterialSymbolsIcon,
     NumberDef,
-    TextDef,
 )
 from ayon_core.pipeline import CreatedInstance, CreatorError
-from ayon_core.pipeline.create import PRODUCT_NAME_ALLOWED_SYMBOLS
 
 
 class CreateVideo(ComfyUICreator):
@@ -30,8 +27,6 @@ class CreateVideo(ComfyUICreator):
     product_base_type = "render"
     product_type = product_base_type
     description = "Video generated using ComfyUI"
-
-    default_vid_name = "ayon"
 
     icon = MaterialSymbolsIcon("photo_library")
 
@@ -51,34 +46,13 @@ class CreateVideo(ComfyUICreator):
     ) -> None:
 
         keep_metadata: bool = pre_create_data.get("keep_metadata")
-        prefix: str = pre_create_data.get("file_prefix")
-        use_unique_name: bool = pre_create_data.get("use_unique_name")
-        unique_name: str = pre_create_data.get("unique_name")
         formatcodec: str = pre_create_data.get("formatcodec")
         webm_noaudio: bool = pre_create_data.get("webm_noaudio")
         webm_crf: float = pre_create_data.get("webm_crf")
         force_recook: bool = pre_create_data.get("force_recook_on_publish")
 
-        if not use_unique_name:
-            unique_name = ""
-
-        prefix = re.sub(f"[^{PRODUCT_NAME_ALLOWED_SYMBOLS}]+", "", prefix)
-
-        unique_name = re.sub(
-            f"[^{PRODUCT_NAME_ALLOWED_SYMBOLS}]+", "", unique_name
-        )
-
-        product_name = self.get_full_product_name(
-            product_name,
-            prefix=prefix,
-            unique_name=unique_name,
-        )
-
         creator_attributes = {
             "keep_metadata": keep_metadata,
-            "use_unique_name": use_unique_name,
-            "prefix": prefix,
-            "unique_name": unique_name,
             "formatcodec": formatcodec,
             "webm_noaudio": webm_noaudio,
             "webm_crf": int(webm_crf),
@@ -103,8 +77,8 @@ class CreateVideo(ComfyUICreator):
             for instance in instances
         ):
             raise CreatorError(
-                "Name collision. "  # noqa: EM101
-                "please specify a different prefix / unique name"
+                "This workflow already has a product named "
+                f"'{product_name}'. Pick another variant."
             )
 
         new_instance = CreatedInstance(
@@ -150,23 +124,6 @@ class CreateVideo(ComfyUICreator):
                 "force_recook_on_publish",
                 default=False,
                 label="Force re-cook on publish",
-            ),
-            TextDef(
-                "file_prefix",
-                multiline=False,
-                default=self.default_vid_name,
-                label="Extra prefix for file",
-            ),
-            BoolDef(
-                "use_unique_name",
-                default=True,
-                label="Use unique product name",
-            ),
-            TextDef(
-                "unique_name",
-                multiline=False,
-                default=self.default_vid_name,
-                label="Unique name included in saved file",
             ),
             EnumDef(
                 "formatcodec",
