@@ -97,6 +97,18 @@ test("containers without a load node are pruned from the context node", () => {
   assert.equal(hub.prune_containers(), 0)
 })
 
+test("containers aren't pruned while a load node has no container widget",
+  () => {
+    const missing = make_node("AYON Load Image")
+    // What ComfyUI makes of a node whose type didn't register.
+    missing.widgets = []
+    const context = make_node("AYON Context",
+      {context: {}, instances: [], containers: [{container_uuid: "u1"}]})
+    const hub = make_hub({nodes: [missing, context]})
+    assert.equal(hub.prune_containers(), 0)
+    assert.equal(JSON.parse(context.widgets[0].value).containers.length, 1)
+  })
+
 test("status queries are split into batches the host accepts", async () => {
   const hub = make_hub({nodes: []})
   const sizes = []

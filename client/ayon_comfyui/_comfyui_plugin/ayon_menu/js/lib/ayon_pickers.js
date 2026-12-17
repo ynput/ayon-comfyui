@@ -1047,9 +1047,12 @@ export class PickerHub {
       if (!LOAD_NODE_TYPES.includes(node.type)) {
         continue
       }
-      const uuid = parse_json(
-        find_widget(node, CONTAINER_WIDGET)?.value
-      )?.container_uuid
+      const widget = find_widget(node, CONTAINER_WIDGET)
+      if (!widget) {
+        // E.g. the AYON nodes failed to register: what it loads is unknown.
+        return 0
+      }
+      const uuid = parse_json(widget.value)?.container_uuid
       if (uuid) {
         live.add(uuid)
       }
