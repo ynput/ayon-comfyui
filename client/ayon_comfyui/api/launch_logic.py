@@ -389,9 +389,11 @@ def launch_local(
             sys.exit(0)
         log.info("Using the ComfyUI already running at %s", url)
     elif state == "busy":
+        log.info("Something else answers at %s: %s", url, reason)
         _fail(
             f"Port {urlsplit(url).port} is already in use, so ComfyUI "
-            f"can't start at {url}.\n\n{reason}\n\n"
+            f"can't start at {url}. Another program is using that port, or "
+            "a ComfyUI that AYON can't connect to.\n\n"
             "Close the program using that port, or change the ComfyUI port "
             f"of the '{profile.name}' launch profile."
         )
