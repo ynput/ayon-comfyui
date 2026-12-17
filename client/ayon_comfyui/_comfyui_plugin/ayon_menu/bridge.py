@@ -19,6 +19,8 @@ Protocol (JSON text frames):
 - Host only: {type: pair_code} -> {type: pair_code, code, expires_in}
   The host opens `/ayon/pair#code=<code>` in the browser; the tab trades the
   one-time code for a credential it keeps in its `sessionStorage`.
+- Host only: {type: end} when AYON ends the session. The server forgets the
+  session and closes the tab with 4005, so it can tell the artist at once.
 - Relayed both ways:
     {type: request, id, method, params}
     {type: response, id, result} or {type: response, id, error}
@@ -72,6 +74,7 @@ MAX_INFO_SIZE = 16 * 1024
 CLOSE_REJECTED = 4001
 CLOSE_SUPERSEDED = 4003
 CLOSE_UNKNOWN_SESSION = 4004
+CLOSE_SESSION_ENDED = 4005
 
 PAIR_PAGE = """<!DOCTYPE html>
 <html>
@@ -437,6 +440,15 @@ class Bridge:
                 "code": code,
                 "expires_in": PAIR_CODE_TTL,
             })
+        elif kind == "end" and role == "host":
+            self.sessions.pop(session.id, None)
+            for code, entry in list(self.pair_codes.items()):
+                if entry[0] == session.id:
+                    del self.pair_codes[code]
+            self._spawn(_close(
+                session.tab, CLOSE_SESSION_ENDED, "AYON session ended"
+            ))
+            log.info("AYON session %s ended", session.id[:8])
 
     async def _relay_request(
         self,

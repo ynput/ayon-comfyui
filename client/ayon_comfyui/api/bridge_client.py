@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import contextlib
 import inspect
 import ipaddress
 import itertools
@@ -278,15 +279,19 @@ class BridgeClient:
         self._ready.wait()
 
     def stop(self, timeout: float = 5.0) -> None:
-        """Disconnect and stop the background thread."""
+        """End the session, disconnect and stop the background thread."""
         self._stopping = True
         loop = self._loop
         if loop is None or loop.is_closed():
             return
 
         async def _close() -> None:
-            if self._ws is not None and not self._ws.closed:
-                await self._ws.close()
+            ws = self._ws
+            if ws is not None and not ws.closed:
+                # Lets ComfyUI tell the tab right away.
+                with contextlib.suppress(ConnectionError, RuntimeError):
+                    await ws.send_str(json.dumps({"type": "end"}))
+                await ws.close()
             else:
                 # Don't wait for a pending connection attempt or retry.
                 self._task.cancel()
