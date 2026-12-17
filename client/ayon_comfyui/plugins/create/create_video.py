@@ -111,10 +111,10 @@ class CreateVideo(ComfyUICreator):
             self.product_type, product_name, data, self
         )
 
-        self._add_instance_to_context(new_instance)
         self.stub.create_publish_node(
             new_instance.data_to_store(), PublishType.VIDEO
         )
+        self._add_instance_to_context(new_instance)
         self.stub.update_instance(new_instance.data_to_store())
 
     def collect_instances(self):
