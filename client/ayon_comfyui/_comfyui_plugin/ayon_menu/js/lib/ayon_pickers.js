@@ -165,6 +165,14 @@ export class LoadPicker {
     this.hub = hub
     this.generation = 0
     this.applying = null
+    // Generation of the pick in progress, and the refresh it held back.
+    this.picking = 0
+    this.refresh_wanted = null
+    // A folder the artist picked without a product yet; kept until they
+    // pick, go back (status click) or the container changes.
+    this.draft_folder = null
+    // The container widget's value the node last showed.
+    this.synced_json = null
     this.selection = {}
     this.latest = null
     // Representation name to keep when picking another product.
@@ -204,8 +212,15 @@ export class LoadPicker {
     return parse_json(find_widget(this.node, CONTAINER_WIDGET)?.value)
   }
 
+  container_changed() {
+    return (find_widget(this.node, CONTAINER_WIDGET)?.value ?? "") !==
+      this.synced_json
+  }
+
   // Show what the node loads, from its container (no AYON queries).
   sync_from_container() {
+    this.synced_json = find_widget(this.node, CONTAINER_WIDGET)?.value ?? ""
+    this.draft_folder = null
     const container = this.container()
     const selection = container?.selection
     this.selection = selection && typeof selection === "object"
@@ -289,12 +304,20 @@ export class LoadPicker {
 
   // Reload the lists and what the node loads from AYON.
   async refresh({force = false} = {}) {
-    const generation = ++this.generation
     this.hub.pickers.add(this)
+    if (this.picking) {
+      // Not now: it would cancel the pick.
+      this.refresh_wanted = {force: force || !!this.refresh_wanted?.force}
+      return
+    }
+    const generation = ++this.generation
     if (this.applying) {
       return
     }
-    this.sync_from_container()
+    const draft = this.draft_folder
+    if (!draft) {
+      this.sync_from_container()
+    }
     if (!this.hub.connected) {
       return
     }
@@ -306,6 +329,16 @@ export class LoadPicker {
         return
       }
       this.lists.folders = folders
+      if (draft) {
+        if (folders.some((folder) => folder.id === draft.id)) {
+          await this.show_folder(draft, generation, force)
+          if (generation === this.generation && this.browse_token) {
+            this.set_state("busy", WAITING_FOR_LOADER)
+          }
+          return
+        }
+        this.sync_from_container()
+      }
       // E.g. loaded from a library project with the AYON Loader: the
       // pickers only browse the session's project.
       const loaded_project =
@@ -420,8 +453,7 @@ export class LoadPicker {
       this.render()
       return
     }
-    const generation = ++this.generation
-    try {
+    await this.run_pick(async (generation) => {
       if (key === "folder") {
         await this.pick_folder(value, generation)
       } else if (key === "product") {
@@ -431,9 +463,27 @@ export class LoadPicker {
       } else if (key === "representation") {
         await this.pick_representation(value)
       }
+    })
+  }
+
+  // Run a pick; refreshes wait until it's done instead of cancelling it.
+  async run_pick(pick) {
+    const generation = ++this.generation
+    this.picking = generation
+    try {
+      await pick(generation)
     } catch (err) {
       if (generation === this.generation) {
         this.fail(error_message(err))
+      }
+    } finally {
+      if (this.picking === generation) {
+        this.picking = 0
+        const wanted = this.refresh_wanted
+        this.refresh_wanted = null
+        if (wanted && !this.applying && this.hub.pickers.has(this)) {
+          this.refresh(wanted)
+        }
       }
     }
   }
@@ -444,28 +494,39 @@ export class LoadPicker {
       this.render()
       return
     }
-    // Only show the folder's products; nothing loads until a product is
-    // picked.
     if (this.selection.representation_name) {
       this.preferred_representation = this.selection.representation_name
     }
+    this.draft_folder = folder
+    await this.show_folder(folder, generation)
+  }
+
+  // Only show the folder's products; nothing loads until a product is
+  // picked.
+  async show_folder(folder, generation, refresh = false) {
     this.selection = {
       folder_id: folder.id,
       folder_path: folder.path,
       version_mode: this.selection.version_mode,
     }
+    this.latest = null
     this.lists.products = []
     this.lists.versions = []
     this.lists.representations = []
     this.render()
     this.set_state("busy", "loading products")
-    if (!await this.load_options({folder_id: folder.id}, generation)) {
+    const options = await this.load_options(
+      {folder_id: folder.id, refresh}, generation)
+    if (!options) {
       return
     }
     this.render()
-    this.set_state("idle", this.lists.products.length
+    const back = this.container()?.representation
+      ? " · click to go back"
+      : ""
+    this.set_state("idle", (this.lists.products.length
       ? "Pick a product to load"
-      : "No loadable products in this folder")
+      : "No loadable products in this folder") + back)
   }
 
   async pick_product(name, generation) {
@@ -733,15 +794,21 @@ export class LoadPicker {
       this.update_to_latest()
       return
     }
+    if (this.picking) {
+      return
+    }
+    if (this.container()?.representation) {
+      // Back to what the node loads.
+      this.draft_folder = null
+    }
     this.hub.invalidate()
     this.refresh({force: true})
   }
 
   // Load the latest version, with the same representation when it has one.
   async update_to_latest() {
-    const generation = ++this.generation
     const latest = this.latest
-    try {
+    await this.run_pick(async (generation) => {
       this.set_state("busy", `loading ${version_label(latest.version)}`)
       const options = await this.load_options({
         folder_id: this.selection.folder_id,
@@ -757,11 +824,7 @@ export class LoadPicker {
         version: latest.version,
       }
       await this.apply_with_representation()
-    } catch (err) {
-      if (generation === this.generation) {
-        this.fail(error_message(err))
-      }
-    }
+    })
   }
 
   // The node was removed. `live_pickers` stops refreshing it; a node that
@@ -1051,15 +1114,18 @@ export class PickerHub {
     this.live_pickers().forEach((picker) => this.schedule_refresh(picker))
   }
 
-  // Show container changes AYON made directly (Loader, Scene Inventory).
+  // Show container changes AYON made directly (Loader, Scene Inventory) on
+  // the nodes it changed.
   sync_container(container_uuid = null) {
     for (const picker of this.live_pickers()) {
-      if (picker.applying) {
+      if (picker.applying || !picker.container_changed()) {
         continue
       }
       const container = picker.container()
       if (!container_uuid || container?.container_uuid === container_uuid) {
-        picker.sync_from_container()
+        if (!picker.picking) {
+          picker.sync_from_container()
+        }
         this.schedule_refresh(picker)
       }
     }

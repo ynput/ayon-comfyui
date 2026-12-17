@@ -249,3 +249,135 @@ test("a newer load AYON refused keeps the late answer", async () => {
     {token: late, container_json: JSON.stringify(container)}), true)
   assert.deepEqual(JSON.parse(node.widgets[0].value), container)
 })
+
+const tick = (ms = 0) => new Promise((resolve) => set_timeout(resolve, ms))
+
+// What a node loads: plateMain v001 of /sh010.
+const LOADED = {
+  container_uuid: "11111111-1111-4111-8111-111111111111",
+  name: "plateMain",
+  representation: "r1",
+  project_name: "demo",
+  selection: {
+    folder_id: "f1", folder_path: "/sh010", product_id: "p1",
+    product_name: "plateMain", version_mode: "latest", version_id: "v1",
+    version: 1, representation_id: "r1", representation_name: "exr",
+  },
+}
+
+// AYON's answers to the pickers. `hold(method, params)` may return a
+// promise to answer only once it resolves.
+function fake_ayon(hold = () => null) {
+  const calls = []
+  async function call(method, params) {
+    calls.push([method, params])
+    await hold(method, params)
+    if (method === "picker.folders") {
+      return {project_name: "demo", folders: [
+        {id: "f1", path: "/sh010"}, {id: "f2", path: "/sh020"}]}
+    }
+    if (method === "picker.status") {
+      return {items: {r1: {
+        ...LOADED.selection, latest_version_id: "v1", latest_version: 1}}}
+    }
+    if (method === "picker.options") {
+      if (params.folder_id === "f2") {
+        return {products: [{id: "p3", name: "bgMain"}], versions: [],
+          representations: []}
+      }
+      const bg = params.product_id === "p2"
+      return {
+        products: [{id: "p1", name: "plateMain"}, {id: "p2", name: "plateBG"}],
+        versions: [bg
+          ? {id: "v9", version: 9, label: "v009"}
+          : {id: "v1", version: 1, label: "v001"}],
+        version_id: bg ? "v9" : "v1",
+        representations: [{id: bg ? "r9" : "r1", name: "exr"}],
+      }
+    }
+    return {scheduled: true}
+  }
+  return {calls, call}
+}
+
+// A node that loads LOADED, with its lists loaded from AYON.
+async function make_loaded_picker(hold) {
+  const root = {nodes: []}
+  const node = make_node("AYON Load Image", LOADED)
+  node.graph = root
+  root.nodes.push(node)
+  const hub = make_hub(root)
+  const ayon = fake_ayon(hold)
+  hub.call = ayon.call
+  const picker = new LoadPicker(node, hub)
+  hub.register(picker)
+  await tick(150)
+  return {root, node, hub, picker, calls: ayon.calls}
+}
+
+test("a refresh while a pick waits for its lists doesn't cancel the pick",
+  async () => {
+    let release
+    const held = new Promise((resolve) => {
+      release = resolve
+    })
+    const {hub, picker, calls} = await make_loaded_picker(
+      (method, params) => (
+        method === "picker.options" && params.product_id === "p2"
+          ? held
+          : null
+      ))
+    const pick = picker.on_pick("product", "plateBG")
+    await tick()
+    // E.g. AYON reconnected or its context changed: all nodes refresh.
+    hub.refresh_all()
+    await tick(150)
+    release()
+    await pick
+    const apply = calls.find(([method]) => method === "picker.apply")?.[1]
+    assert.equal(apply?.product_id, "p2")
+    assert.equal(picker.widgets.product.value, "plateBG")
+  })
+
+test("a refresh keeps a folder picked without a product", async () => {
+  const {hub, picker} = await make_loaded_picker()
+  await picker.on_pick("folder", "/sh020")
+  hub.refresh_all()
+  await tick(150)
+  assert.equal(picker.widgets.folder.value, "/sh020")
+  assert.equal(picker.widgets.product.value, "")
+  assert.deepEqual(picker.lists.products.map((item) => item.name), ["bgMain"])
+  assert.equal(picker.status_widget.label,
+    "Pick a product to load · click to go back")
+
+  // The status click goes back to what the node loads.
+  picker.on_status_click()
+  await tick(150)
+  assert.equal(picker.widgets.folder.value, "/sh010")
+  assert.equal(picker.widgets.product.value, "plateMain")
+})
+
+test("a Loader load refreshes only the node it added", async () => {
+  const {root, hub, picker} = await make_loaded_picker()
+  const added = make_node("AYON Load Image")
+  added.graph = root
+  root.nodes.push(added)
+  const added_picker = new LoadPicker(added, hub)
+  hub.register(added_picker)
+  await tick(150)
+  const refreshed = []
+  for (const item of [picker, added_picker]) {
+    const refresh = item.refresh.bind(item)
+    item.refresh = (options) => {
+      refreshed.push(item)
+      return refresh(options)
+    }
+  }
+  // What `addLoadProductNode` does; then the pickers follow it.
+  added.widgets[0].value = JSON.stringify(
+    {...LOADED, container_uuid: "22222222-2222-4222-8222-222222222222"})
+  hub.sync_container()
+  await tick(150)
+  assert.deepEqual(refreshed, [added_picker])
+  assert.equal(added_picker.widgets.product.value, "plateMain")
+})
