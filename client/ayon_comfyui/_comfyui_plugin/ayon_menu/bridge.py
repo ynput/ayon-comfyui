@@ -288,7 +288,7 @@ class Bridge:
             if session is not None and not (
                 isinstance(signature, str)
                 and hmac.compare_digest(
-                    signature, tab_signature(session.secret)
+                    signature.encode(), tab_signature(session.secret).encode()
                 )
             ):
                 await _close(ws, CLOSE_REJECTED, "Invalid credential")
