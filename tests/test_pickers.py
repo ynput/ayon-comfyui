@@ -344,7 +344,11 @@ class ApplyTests(unittest.TestCase):
     def test_validation(self) -> None:
         cases = [
             ({"token": "a b"}, "token"),
+            ({"token": "tok1\n"}, "token"),
             ({"container_uuid": "x"}, "container_uuid"),
+            ({"container_uuid": f"{APPLY['container_uuid']}\n"},
+             "container_uuid"),
+            ({"product_id": f"{P1}\n"}, "product_id"),
             ({"version_mode": "hero"}, "version_mode"),
             ({"version_mode": "pinned"}, "version_id"),
             ({"node_type": "AYON Image Save"}, "don't support"),

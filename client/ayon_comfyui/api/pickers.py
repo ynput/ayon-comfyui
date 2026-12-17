@@ -74,11 +74,11 @@ MAX_CACHE_ITEMS = 2000
 MAX_STATUS_ITEMS = 500
 MAX_NAME_LENGTH = 255
 
-_ENTITY_ID = re.compile(r"^[0-9a-f]{32}$")
+_ENTITY_ID = re.compile(r"[0-9a-f]{32}")
 _CONTAINER_UUID = re.compile(
-    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 )
-_TOKEN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+_TOKEN = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 
 class PickerError(ValueError):
@@ -89,7 +89,7 @@ def _entity_id(params: dict, key: str, *, required: bool = True) -> str | None:
     value = params.get(key)
     if value in {None, ""} and not required:
         return None
-    if not isinstance(value, str) or not _ENTITY_ID.match(value):
+    if not isinstance(value, str) or not _ENTITY_ID.fullmatch(value):
         msg = f"Invalid {key}."
         raise PickerError(msg)
     return value
@@ -508,7 +508,7 @@ class PickerService:
             raise PickerError(msg)
         repre_ids = {
             repre_id for repre_id in ids
-            if isinstance(repre_id, str) and _ENTITY_ID.match(repre_id)
+            if isinstance(repre_id, str) and _ENTITY_ID.fullmatch(repre_id)
         }
         if not repre_ids:
             return {"project_name": project_name, "items": {}}
@@ -583,7 +583,7 @@ class PickerService:
     def validate_browse(self, params: dict) -> dict:
         """Check an "Open AYON Loader" request from the tab."""
         token = params.get("token")
-        if not isinstance(token, str) or not _TOKEN.match(token):
+        if not isinstance(token, str) or not _TOKEN.fullmatch(token):
             msg = "Invalid token."
             raise PickerError(msg)
         container_uuid = params.get("container_uuid")
@@ -591,7 +591,7 @@ class PickerService:
             container_uuid = None
         elif not (
             isinstance(container_uuid, str)
-            and _CONTAINER_UUID.match(container_uuid)
+            and _CONTAINER_UUID.fullmatch(container_uuid)
         ):
             msg = "Invalid container_uuid."
             raise PickerError(msg)
@@ -622,7 +622,7 @@ class PickerService:
                 into the node.
         """
         token = params.get("token")
-        if not isinstance(token, str) or not _TOKEN.match(token):
+        if not isinstance(token, str) or not _TOKEN.fullmatch(token):
             msg = "Invalid token."
             raise PickerError(msg)
         container_uuid = params.get("container_uuid")
@@ -630,7 +630,7 @@ class PickerService:
             container_uuid = None
         elif not (
             isinstance(container_uuid, str)
-            and _CONTAINER_UUID.match(container_uuid)
+            and _CONTAINER_UUID.fullmatch(container_uuid)
         ):
             msg = "Invalid container_uuid."
             raise PickerError(msg)
