@@ -57,8 +57,9 @@ workfile.
 The Publisher keeps working on the workflow it showed when it opened or
 was last refreshed: creating, changing or removing its instances acts on
 that workflow, also after you switched tabs. Adding or removing a save node
-needs its tab to be the active one, and so do the actions of **Validate
-Outputs**, which act on the published workflow.
+needs its tab to be the active one. So do the **Validate Outputs** actions
+that change or run the published workflow's nodes; selecting them switches
+to its tab.
 
 **Comfy.org API nodes** need your Comfy.org login. AYON reuses the login of
 the last run you started in the ComfyUI tab; a login token expires after an

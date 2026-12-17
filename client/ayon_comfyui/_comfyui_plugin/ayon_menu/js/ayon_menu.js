@@ -1583,9 +1583,13 @@ app.registerExtension({
         }
 
         // The publish nodes' validator actions, for the published workflow:
-        // they need its live graph, so it must be the active one.
-        bridge.register('selectPublishNodes', (data) => {
-          require_active(target_workflow(data), "select its AYON save nodes")
+        // they need its live graph, so it must be the active one. Selecting
+        // switches to it; changing or running its nodes asks the artist to.
+        bridge.register('selectPublishNodes', async (data) => {
+          const target = target_workflow(data)
+          if (!target.active && !await switch_to_tab(get_workflow_store(), target.workflow)) {
+            require_active(target, "select its AYON save nodes")
+          }
           const nodes = findPublishNodes(data.instance_ids)
           app.canvas.selectNodes(nodes)
           if (nodes.length) {

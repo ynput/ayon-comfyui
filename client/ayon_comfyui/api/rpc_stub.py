@@ -408,8 +408,9 @@ class RPCClientStub:  # noqa: PLR0904
     def selectPublishNodes(self, *, instance_ids: list[str]) -> int:  # noqa: N802
         """Call selectPublishNodes.
 
-        Selects and frames the publish nodes of the instance ids.
-        Returns the number of nodes found.
+        Selects and frames the publish nodes of the instance ids, after
+        switching to the targeted workflow's tab. Returns the number of
+        nodes found.
         """
 
     @tab_method()
