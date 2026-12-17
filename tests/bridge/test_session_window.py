@@ -49,6 +49,9 @@ def load_bridge_module():
     rpc_stub.RPCStub = lambda client: None
     rpc_stub.target_workflow = lambda target: contextlib.nullcontext()
     sys.modules[rpc_stub.__name__] = rpc_stub
+    pickers = types.ModuleType("ayon_comfyui.api.pickers")
+    pickers.register_picker_handlers = lambda bridge: None
+    sys.modules[pickers.__name__] = pickers
 
     spec = importlib.util.spec_from_file_location(
         "ayon_comfyui.api.bridge", API / "bridge.py")
