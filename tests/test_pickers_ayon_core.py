@@ -39,17 +39,40 @@ except Exception as exc:  # noqa: BLE001
     SKIP_REASON = f"ayon-core with Qt isn't importable: {exc}"
 else:
     SKIP_REASON = ""
-    # Use the real `ayon_comfyui` package (its __init__ needs ayon-core),
-    # not the stand-ins `_stubs` registers for the other tests; those keep
-    # the modules they already imported.
-    for _name in [
-        name for name in sys.modules
+
+pickers = plugin = RPCStub = None
+_other_modules: dict = {}
+
+
+def _pop_ayon_comfyui_modules() -> dict:
+    return {
+        name: sys.modules.pop(name) for name in list(sys.modules)
         if name == "ayon_comfyui" or name.startswith("ayon_comfyui.")
-    ]:
-        del sys.modules[_name]
+    }
+
+
+def setUpModule() -> None:  # noqa: N802
+    """Use the real `ayon_comfyui` package (its __init__ needs ayon-core).
+
+    Not the stand-ins `_stubs` registers for the other tests, which get
+    theirs back afterwards.
+    """
+    global pickers, plugin, RPCStub  # noqa: PLW0603
+    if SKIP_REASON:
+        return
+    _other_modules.update(_pop_ayon_comfyui_modules())
     sys.path.insert(0, str(_stubs.CLIENT_DIR))
-    from ayon_comfyui.api import pickers, plugin
-    from ayon_comfyui.api.rpc_stub import RPCStub
+    from ayon_comfyui.api import pickers, plugin  # noqa: PLC0415
+    from ayon_comfyui.api.rpc_stub import RPCStub  # noqa: PLC0415
+
+
+def tearDownModule() -> None:  # noqa: N802
+    if SKIP_REASON:
+        return
+    _pop_ayon_comfyui_modules()
+    sys.modules.update(_other_modules)
+    sys.path.remove(str(_stubs.CLIENT_DIR))
+
 
 LOAD_DIR = _stubs.CLIENT_DIR / "ayon_comfyui" / "plugins" / "load"
 

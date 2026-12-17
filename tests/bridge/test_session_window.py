@@ -12,7 +12,6 @@ import os
 import sys
 import types
 from pathlib import Path
-from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 try:
@@ -157,8 +156,19 @@ def test_session_window():
         pytest.skip("needs qtpy and a Qt binding")
     # `load_bridge_module` replaces `ayon_comfyui` modules with stand-ins;
     # the other tests need theirs back.
-    with mock.patch.dict(sys.modules):
+    theirs = {
+        name: module for name, module in sys.modules.items()
+        if name.split(".")[0] == "ayon_comfyui"
+    }
+    try:
         assert main() == 0, FAILS
+    finally:
+        for name in [
+            name for name in sys.modules
+            if name.split(".")[0] == "ayon_comfyui"
+        ]:
+            del sys.modules[name]
+        sys.modules.update(theirs)
 
 
 if __name__ == "__main__":
