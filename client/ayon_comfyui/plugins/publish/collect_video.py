@@ -15,6 +15,7 @@ import pyblish.api
 from ayon_comfyui.api.rpc_stub import PublishType
 from ayon_core.lib.transcoding import get_ffprobe_data
 from ayon_core.pipeline import registered_host
+from ayon_core.pipeline.publish import PublishError
 from ayon_core.pipeline.publish.lib import get_instance_staging_dir
 
 if TYPE_CHECKING:
