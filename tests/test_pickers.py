@@ -228,25 +228,14 @@ class QueryTests(unittest.TestCase):
             ["/assets/hero", "/shots/sh010"],
         )
 
-    def test_folders_cached_and_refresh_throttled(self) -> None:
+    def test_folders_cached_until_refreshed(self) -> None:
         self.service.folders({})
         self.service.folders({})
         self.assertEqual(self.api.calls.count("get_folders"), 1)
+        # Every refresh asks AYON again.
         self.service.folders({"refresh": True})
-        self.assertEqual(self.api.calls.count("get_folders"), 2)
-        # A second refresh right away is served from the cache.
-        self.service.folders({"refresh": True})
-        self.assertEqual(self.api.calls.count("get_folders"), 2)
-        self.service._last_refresh["folders"] -= 10
         self.service.folders({"refresh": True})
         self.assertEqual(self.api.calls.count("get_folders"), 3)
-
-    def test_queries_rate_limited(self) -> None:
-        self.service._query_times.extend(
-            [time.monotonic()] * pickers.MAX_QUERIES_PER_MINUTE
-        )
-        with self.assertRaisesRegex(pickers.PickerError, "Too many"):
-            self.service.folders({})
 
     def test_options(self) -> None:
         options = self.service.options(
@@ -375,24 +364,16 @@ class ApplyTests(unittest.TestCase):
         self.service.release(request)
         self.service.release(self.service.validate_apply(dict(APPLY)))
 
-    def test_loads_in_flight_capped(self) -> None:
-        first = self.service.validate_apply(
-            {**APPLY, "token": "c1", "container_uuid": None})
-        second = self.service.validate_apply(
-            {**APPLY, "token": "c2", "container_uuid": None})
-        with self.assertRaisesRegex(pickers.PickerError, "busy loading"):
+    def test_loads_into_other_nodes_queue(self) -> None:
+        # E.g. "Update" clicked on many nodes: all are loaded, in turn.
+        requests = [
             self.service.validate_apply(
-                {**APPLY, "token": "c3", "container_uuid": None})
-        self.service.release(first)
-        self.service.release(second)
+                {**APPLY, "token": f"c{index}", "container_uuid": None})
+            for index in range(50)
+        ]
+        for request in requests:
+            self.service.release(request)
         self.assertFalse(self.service._applying)
-
-    def test_loads_rate_limited(self) -> None:
-        for index in range(pickers.MAX_APPLIES_PER_MINUTE):
-            self.service.release(self.service.validate_apply(
-                {**APPLY, "token": f"r{index}"}))
-        with self.assertRaisesRegex(pickers.PickerError, "Too many"):
-            self.service.validate_apply({**APPLY, "token": "rx"})
 
     def test_latest(self) -> None:
         container = self.apply()

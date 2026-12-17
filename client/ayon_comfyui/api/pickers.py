@@ -17,7 +17,7 @@ ComfyUI page can reach them through the paired tab, so:
 - Every id is validated and checked to belong to its parent entity.
 - Loading resolves the representation, the loader and the container here;
   nothing the tab sends ends up in a container except the container id of
-  the node to load into. Loads are rate limited.
+  the node to load into.
 - Loading (the uploads) runs on one dedicated worker thread, so it never
   freezes the AYON tools, and the handler answers right away. The result
   is sent to the tab with `pickerApplied` from the Qt main thread: the tab
@@ -50,7 +50,6 @@ import logging
 import re
 import threading
 import time
-from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from typing import TYPE_CHECKING, Any
@@ -74,13 +73,6 @@ CACHE_TTL = 60.0
 MAX_CACHE_ITEMS = 2000
 MAX_STATUS_ITEMS = 500
 MAX_NAME_LENGTH = 255
-# Queries a tab may make per minute, and how often it may bypass the cache.
-MAX_QUERIES_PER_MINUTE = 600
-MIN_REFRESH_INTERVAL = 5.0
-# Loads (uploads) a tab may start per minute, how many may be queued or
-# running at once (they run on the Qt main thread), one per node.
-MAX_APPLIES_PER_MINUTE = 30
-MAX_APPLIES_IN_FLIGHT = 2
 
 _ENTITY_ID = re.compile(r"^[0-9a-f]{32}$")
 _CONTAINER_UUID = re.compile(
@@ -310,38 +302,10 @@ class PickerService:
         self._representation_context = representation_context
         self._cache = _Cache()
         self._apply_lock = threading.Lock()
-        self._apply_times: deque[float] = deque()
         self._applying: set[str] = set()
         self._last_browse = 0.0
-        self._query_lock = threading.Lock()
-        self._query_times: deque[float] = deque()
-        self._last_refresh: dict[str, float] = {}
 
     # --- helpers ----------------------------------------------------------
-
-    def _admit_query(self, method: str, params: dict) -> bool:
-        """Rate limit queries; return whether to bypass the cache.
-
-        Raises:
-            PickerError: Too many queries in the last minute.
-        """
-        now = time.monotonic()
-        with self._query_lock:
-            times = self._query_times
-            while times and now - times[0] > 60:
-                times.popleft()
-            if len(times) >= MAX_QUERIES_PER_MINUTE:
-                msg = "Too many AYON queries in a short time, try again soon."
-                raise PickerError(msg)
-            times.append(now)
-            if not params.get("refresh"):
-                return False
-            if now - self._last_refresh.get(method, -1e9) < (
-                MIN_REFRESH_INTERVAL
-            ):
-                return False
-            self._last_refresh[method] = now
-            return True
 
     def _project(self) -> str:
         project_name = self._project_name()
@@ -391,7 +355,7 @@ class PickerService:
 
     def folders(self, params: dict) -> dict:
         """Folders that have products, by path."""
-        refresh = self._admit_query("folders", params)
+        refresh = bool(params.get("refresh"))
         project_name = self._project()
 
         def _query() -> list[dict]:
@@ -418,7 +382,7 @@ class PickerService:
         Params: `node_type`, `folder_id`, optional `product_id` and
         `version_id` (the latest version when not given), `refresh`.
         """
-        refresh = self._admit_query("options", params)
+        refresh = bool(params.get("refresh"))
         project_name = self._project()
         node_type = _node_type(params)
         folder_id = _entity_id(params, "folder_id")
@@ -520,7 +484,6 @@ class PickerService:
         product's latest version, or `missing` naming the first entity
         that no longer exists.
         """
-        self._admit_query("status", params)
         project_name = self._project()
         ids = params.get("representation_ids")
         if not isinstance(ids, list) or len(ids) > MAX_STATUS_ITEMS:
@@ -638,7 +601,8 @@ class PickerService:
         """Check a load request from the tab and reserve its node.
 
         Raises:
-            PickerError: The request is invalid or too many loads ran.
+            PickerError: The request is invalid, or AYON is still loading
+                into the node.
         """
         token = params.get("token")
         if not isinstance(token, str) or not _TOKEN.match(token):
@@ -683,21 +647,11 @@ class PickerService:
             "reference": reference,
         }
 
-        now = time.monotonic()
         key = container_uuid or token
         with self._apply_lock:
-            while self._apply_times and now - self._apply_times[0] > 60:
-                self._apply_times.popleft()
-            if len(self._apply_times) >= MAX_APPLIES_PER_MINUTE:
-                msg = "Too many AYON loads in a short time, try again soon."
-                raise PickerError(msg)
-            if len(self._applying) >= MAX_APPLIES_IN_FLIGHT:
-                msg = "AYON is busy loading, try again in a moment."
-                raise PickerError(msg)
             if key in self._applying:
                 msg = "AYON is still loading into this node."
                 raise PickerError(msg)
-            self._apply_times.append(now)
             self._applying.add(key)
         request["_key"] = key
         return request
