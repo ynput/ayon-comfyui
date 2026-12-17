@@ -47,6 +47,7 @@ class CreateModel(ComfyUICreator):
         use_unique_name: bool = pre_create_data.get("use_unique_name")
         unique_name: str = pre_create_data.get("unique_name")
         fallback_format: str = pre_create_data.get("fallback_format")
+        force_recook: bool = pre_create_data.get("force_recook_on_publish")
 
         if not use_unique_name:
             unique_name = ""
@@ -69,6 +70,7 @@ class CreateModel(ComfyUICreator):
             "prefix": prefix,
             "unique_name": unique_name,
             "fallback_format": fallback_format,
+            "force_recook_on_publish": force_recook,
         }
         data.update(
             {
