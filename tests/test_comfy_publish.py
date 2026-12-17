@@ -558,6 +558,19 @@ class FrameRangeTests(unittest.TestCase):
         self.assertEqual(data["frameEnd"], 49)
         self.assertAlmostEqual(data["fps"], 23.976)
 
+    def test_webm_uses_video_stream_duration_tag_over_container(self):
+        # The container lasts as long as its longer audio stream.
+        probe = probed(
+            {"codec_type": "video", "r_frame_rate": "24/1",
+             "tags": {"DURATION": "00:00:02.000000000"}},
+            {"codec_type": "audio", "tags": {"DURATION": "00:00:05.063"}},
+            duration="5.063000",
+        )
+        data = cp.video_frame_range("v.webm", 25.0, probe)
+        self.assertEqual(data["frameEnd"], 48)
+        for bad in ("N/A", "", "1:2", "00:00:00.000"):
+            self.assertIsNone(cp._tag_duration(bad), msg=bad)
+
     def test_rate_falls_back(self):
         probe = probed({"codec_type": "video", "r_frame_rate": "0/0",
                         "avg_frame_rate": "30/1", "duration": "2"})

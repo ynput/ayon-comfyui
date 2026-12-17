@@ -72,6 +72,7 @@ class CollectComfyUIOutputs(pyblish.api.InstancePlugin):
       published (see `ExtractComfyUIRender`).
     - Off: the newest finished run of this save node that this AYON session
       or its ComfyUI tab queued from this workflow is published as-is.
+      Without one, `outputs` is empty and `ValidateOutputs` reports it.
 
     Sets `instance.data["comfyui"]` with `promptId`, `prompt`, `workflow`,
     `outputNodeId`, `recooked`, and for earlier runs already `outputs`.
@@ -161,13 +162,19 @@ class CollectComfyUIOutputs(pyblish.api.InstancePlugin):
         except comfy_publish.PublishError as exc:
             raise KnownPublishError(str(exc)) from exc
         if run is None:
-            msg = (
-                f"There is no finished ComfyUI run of the AYON save node of "
-                f"'{product_name}' to publish. Run the workflow in this "
-                "AYON session's ComfyUI tab first, or enable 'Recook on "
-                "publish' on the node."
+            self.log.info(
+                "'%s' has no finished run of this workflow in this AYON "
+                "session or its ComfyUI tab (node %s).",
+                product_name, node.node_id,
             )
-            raise KnownPublishError(msg)
+            return {
+                "promptId": None,
+                "prompt": None,
+                "workflow": None,
+                "outputNodeId": node.node_id,
+                "recooked": False,
+                "outputs": [],
+            }
         self.log.info(
             "Publishing '%s' from the earlier ComfyUI run %s (node %s).",
             product_name, run.prompt_id, run.node_id,
