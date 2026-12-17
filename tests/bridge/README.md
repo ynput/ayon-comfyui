@@ -36,5 +36,6 @@ pytest tests
   `package.py`, like the addon's own `version.py`, and `create_package.py`
   writes both.
 - `test_session_window.py`: the "AYON - ComfyUI" session window, offscreen
-  with a fake connection: closing it asks to quit the session. Also needs
+  with a fake connection: the pairing code stays selectable, and closing it
+  asks to quit the session. Also needs
   qtpy and a Qt binding; skipped without them.

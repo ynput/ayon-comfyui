@@ -599,8 +599,13 @@ class SessionWindow(QtWidgets.QWidget):
             self._code_label, self._code, self._link_label, self._link
         ):
             widget.setVisible(has_code)
-        self._code.setText(bridge.pairing_code)
-        self._link.setText(bridge.pairing_url)
+        # `setText` clears the selection, even for the same text.
+        for line_edit, text in (
+            (self._code, bridge.pairing_code),
+            (self._link, bridge.pairing_url),
+        ):
+            if line_edit.text() != text:
+                line_edit.setText(text)
         self._open_btn.setEnabled(registered)
 
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:  # noqa: N802

@@ -105,6 +105,19 @@ def main():
     bridge.shutdown = lambda: quits.append(True)
     window = bridge._window
     window.set_wanted(True)
+
+    # The window refreshes every second; the code stays selectable.
+    bridge._pairing_code = "code1"
+    bridge._pairing_url = bridge.client.pairing_url("code1")
+    window.update_view()
+    for line_edit in (window._code, window._link):
+        line_edit.selectAll()
+    window.set_wanted(True)
+    window.update_view()
+    check(window._code.selectedText() == "code1"
+          and window._link.selectedText() == bridge.pairing_url,
+          "refreshing keeps the pairing code and link selected")
+
     answer_quit(No)
     window.close()
     check(window.isVisible() and not quits,
