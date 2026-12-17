@@ -10,11 +10,13 @@ import asyncio
 import importlib.util
 import json
 import logging
+import os
 import socket
 import sys
 import threading
 import time
 import types
+import urllib.request
 from pathlib import Path
 
 import aiohttp
@@ -204,6 +206,23 @@ def main():
           "check_plugin ok (sub-path)")
     check(client_mod.version_mismatch(BASE, info["version"]) is None,
           "same version: no mismatch")
+    proxy_env = {key: os.environ.pop(key, None)
+                 for key in ("HTTP_PROXY", "http_proxy", "NO_PROXY",
+                             "no_proxy")}
+    os.environ["HTTP_PROXY"] = "http://127.0.0.1:1"
+    # urlopen() keeps the proxies of its first call
+    urllib.request.install_opener(None)
+    try:
+        info = client_mod.check_plugin(BASE, timeout=3)
+        check(info["protocols"] == [1],
+              "check_plugin ignores HTTP_PROXY, like the websocket")
+    except BridgeError as e:
+        check(False, f"check_plugin ignores HTTP_PROXY: {e}")
+    finally:
+        for key, value in proxy_env.items():
+            os.environ.pop(key, None)
+            if value is not None:
+                os.environ[key] = value
 
     # From here on, the plugin is from another addon version than AYON's.
     client_mod.ADDON_VERSION = "7.7.7"
