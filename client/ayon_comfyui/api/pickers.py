@@ -50,7 +50,7 @@ import logging
 import re
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
@@ -109,27 +109,44 @@ def version_label(version: int) -> str:
 
 
 class _Cache:
-    """Thread-safe cache of query results with a time to live."""
+    """Thread-safe cache of query results with a time to live.
+
+    Identical queries asked meanwhile wait for the one that runs, e.g. all
+    nodes of a folder refreshing at once.
+    """
 
     def __init__(self, ttl: float = CACHE_TTL) -> None:
         self._ttl = ttl
         self._lock = threading.Lock()
         self._items: dict[Any, tuple[float, Any]] = {}
+        self._running: dict[Any, Future] = {}
 
     def get(
         self, key: Any, compute: Callable[[], Any], *, refresh: bool = False  # noqa: ANN401
     ) -> Any:  # noqa: ANN401
-        now = time.monotonic()
-        if not refresh:
-            with self._lock:
-                item = self._items.get(key)
+        with self._lock:
+            now = time.monotonic()
+            item = None if refresh else self._items.get(key)
             if item is not None and now - item[0] < self._ttl:
                 return item[1]
-        value = compute()
+            running = self._running.get(key)
+            if running is None:
+                future = self._running[key] = Future()
+        if running is not None:
+            return running.result()
+        try:
+            value = compute()
+        except BaseException as exc:
+            with self._lock:
+                del self._running[key]
+            future.set_exception(exc)
+            raise
         with self._lock:
+            del self._running[key]
             self._items.pop(key, None)
             self._items[key] = (now, value)
             self._evict(now)
+        future.set_result(value)
         return value
 
     def _evict(self, now: float) -> None:

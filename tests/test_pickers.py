@@ -471,6 +471,56 @@ class HelperTests(unittest.TestCase):
         cache.get("new", lambda: 2)
         self.assertNotIn("old", cache._items)
 
+    def test_identical_queries_run_once(self) -> None:
+        # 20 nodes of one folder refreshing at once.
+        release = threading.Event()
+        waiting: list = []
+
+        class CountingFuture(pickers.Future):
+            def result(self, timeout=None):
+                waiting.append(True)
+                return super().result(timeout)
+
+        api = FakeApi()
+        get_products = api.get_products
+
+        def slow_get_products(*args, **kwargs):
+            release.wait(5)
+            return get_products(*args, **kwargs)
+
+        api.get_products = slow_get_products
+        service = make_service(api)
+        results: list = []
+        params = {"node_type": "AYON Load Image", "folder_id": F1}
+        with mock.patch.object(pickers, "Future", CountingFuture):
+            threads = [
+                threading.Thread(
+                    target=lambda: results.append(service.options(params)))
+                for _ in range(20)
+            ]
+            for thread in threads:
+                thread.start()
+            deadline = time.monotonic() + 5
+            while len(waiting) < 19:
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.01)
+            release.set()
+            for thread in threads:
+                thread.join(5)
+        self.assertEqual(api.calls.count("get_products"), 1)
+        self.assertEqual(len(results), 20)
+        self.assertTrue(all(result == results[0] for result in results))
+
+    def test_failed_query_runs_again(self) -> None:
+        cache = pickers._Cache(ttl=60)
+
+        def broken():
+            raise OSError
+
+        with self.assertRaises(OSError):
+            cache.get("key", broken)
+        self.assertEqual(cache.get("key", lambda: 1), 1)
+
     def test_load_target(self) -> None:
         pickers.set_load_target({"token": "t1", "node_type": "x"})
         self.assertIsNone(pickers.take_load_target("other"))
