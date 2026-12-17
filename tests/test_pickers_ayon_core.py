@@ -202,7 +202,7 @@ def make_loader_class():
 class BuildContainerTests(unittest.TestCase):
     def test_new_container_uploads(self) -> None:
         loader_cls, calls = make_loader_class()
-        container = loader_cls(CONTEXT).build_container(
+        container = loader_cls().build_container(
             CONTEXT, name="plateMain", namespace="sh010",
             version_mode="pinned",
         )
@@ -218,7 +218,7 @@ class BuildContainerTests(unittest.TestCase):
     def test_path_reference_kept_on_update(self) -> None:
         loader_cls, calls = make_loader_class()
         loader_cls.mode = "reference"
-        loader = loader_cls(CONTEXT)
+        loader = loader_cls()
         container = loader.build_container(
             CONTEXT, name="plateMain", namespace="sh010",
             version_mode="latest", reference=True,
@@ -249,7 +249,7 @@ class BuildContainerTests(unittest.TestCase):
 
     def test_update_keeps_upload_subfolder(self) -> None:
         loader_cls, _calls = make_loader_class()
-        loader = loader_cls(CONTEXT)
+        loader = loader_cls()
         container = loader.build_container(
             CONTEXT, name="plateMain", namespace="sh010",
             version_mode="pinned",
@@ -272,7 +272,7 @@ class BuildContainerTests(unittest.TestCase):
                 added.append(load_type)
 
         loader_cls.stub = property(lambda self: Stub())
-        loader_cls(CONTEXT).load(
+        loader_cls().load(
             CONTEXT, name="plateMain", namespace="sh010",
             options={"reference_files": True},
         )

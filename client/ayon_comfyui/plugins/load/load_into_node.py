@@ -64,7 +64,7 @@ class LoadIntoComfyUINode(ComfyUILoader):
             ):
                 msg = f"An {target['node_type']} node can't load this."
                 raise LoadError(msg)  # noqa: TRY301
-            container = loader_cls(context).build_container(
+            container = loader_cls().build_container(
                 context,
                 name=context["product"]["name"],
                 namespace=context["folder"]["name"],

@@ -727,8 +727,7 @@ class PickerService:
             )
             raise PickerError(msg)
 
-        loader = loader_cls(context)
-        return loader.build_container(
+        return loader_cls().build_container(
             context,
             name=product["name"],
             namespace=context["folder"]["name"],

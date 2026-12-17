@@ -160,9 +160,6 @@ class FakeLoader:
     exts = {"png", "exr"}
     built: list[dict] = []
 
-    def __init__(self, context: dict) -> None:
-        self.context = context
-
     @classmethod
     def is_compatible_loader(cls, context: dict) -> bool:
         return context["representation"]["context"]["ext"] in cls.exts
