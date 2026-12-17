@@ -22,6 +22,7 @@ This module has no Qt or AYON dependencies, so it can be tested on its own;
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import math
@@ -30,7 +31,7 @@ import threading
 import time
 import uuid
 from collections import OrderedDict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from fractions import Fraction
 from typing import Any, Protocol
@@ -54,6 +55,8 @@ MISSING_POLLS = 3
 # Tolerate ComfyUI being unreachable (e.g. a proxy blip) this long.
 UNREACHABLE_GRACE = 60.0
 PROGRESS_LOG_INTERVAL = 30.0
+# While waiting for a run, look for the tab's reports this often.
+REPORT_CHECK_INTERVAL = 0.05
 # How long ComfyUI may take to validate and queue a prompt.
 QUEUE_TIMEOUT = 120.0
 # How many of the newest queued prompts of each source to look through for
@@ -296,14 +299,104 @@ def is_transient(exc: BridgeError) -> bool:
     )
 
 
-def wait_for_prompt(  # noqa: C901, PLR0913
+class RunReports:
+    """What the ComfyUI tab reports of the runs AYON waits for.
+
+    The tab reports ComfyUI's execution events of the runs it shows, and
+    AYON queues its runs with the tab's client id, so it shows those too.
+    `wait_for_prompt` shows the running node from them. Reports arrive on
+    the bridge thread.
+    """
+
+    def __init__(self) -> None:
+        self._runs: dict[str, dict] = {}
+        self._lock = threading.Lock()
+
+    @contextlib.contextmanager
+    def watch(self, prompt_id: str) -> Iterator[None]:
+        """Keep the reports of `prompt_id` while waiting for it."""
+        with self._lock:
+            self._runs[prompt_id] = {}
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._runs.pop(prompt_id, None)
+
+    def report(self, report: dict) -> bool:
+        """Record a report of the tab: `{type, prompt_id, node, value, max}`.
+
+        Returns:
+            Whether AYON waits for that run.
+        """
+        with self._lock:
+            run = self._runs.get(report.get("prompt_id"))
+            if run is None:
+                return False
+            if report.get("type") == "progress_state":
+                run.update(
+                    node=report.get("node"),
+                    value=report.get("value"),
+                    max=report.get("max"),
+                )
+            return True
+
+    def get(self, prompt_id: str) -> dict:
+        """Return what the tab reported of `prompt_id` so far."""
+        with self._lock:
+            return dict(self._runs.get(prompt_id) or {})
+
+
+#: Reports of the ComfyUI tab of this AYON session.
+RUN_REPORTS = RunReports()
+
+
+def run_status(
+    state: str | None, report: dict, prompt: dict | None = None
+) -> str:
+    """Return what a run is doing, for the artist.
+
+    Args:
+        state: The run's `job_state`.
+        report: What the tab reported of the run (see `RunReports`).
+        prompt: The API prompt that runs, to name its nodes.
+    """
+    node = report.get("node")
+    if node is not None:
+        class_type = ((prompt or {}).get(node) or {}).get("class_type")
+        status = f"Running node {node}"
+        if class_type:
+            status += f" ({class_type})"
+        value, maximum = report.get("value"), report.get("max")
+        if (
+            isinstance(value, (int, float))
+            and isinstance(maximum, (int, float))
+            and maximum > 1
+        ):
+            status += f": {value:g}/{maximum:g}"
+        return status
+    if state == "running":
+        return "Running"
+    if state and state.startswith("pending"):
+        ahead = state.partition(", ")[2]
+        if ahead:
+            return f"Waiting in ComfyUI's queue ({ahead})"
+        return "Waiting in ComfyUI's queue"
+    if state == "finishing":
+        return "Finishing"
+    return "Waiting for ComfyUI"
+
+
+def wait_for_prompt(  # noqa: C901, PLR0912, PLR0913
     http: Http,
     prompt_id: str,
     *,
     timeout: float | None = None,
+    prompt: dict | None = None,
     poll_interval: float = 1.0,
     max_poll_interval: float = 5.0,
     log_progress: Callable[[str], None] | None = None,
+    show_status: Callable[[str], None] | None = None,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
 ) -> dict:
@@ -311,6 +404,20 @@ def wait_for_prompt(  # noqa: C901, PLR0913
 
     There is no time limit unless `timeout` is given: renders can take long,
     and nothing in ComfyUI waits for us meanwhile.
+
+    Args:
+        http: ComfyUI's HTTP API.
+        prompt_id: The run to wait for.
+        timeout: Fail after this many seconds (None: never).
+        prompt: The API prompt that runs, to name its nodes in the status.
+        poll_interval: Seconds to the second read of the history; the
+            interval grows up to `max_poll_interval`.
+        max_poll_interval: Longest time between two reads of the history.
+        log_progress: Called with the run's state every
+            `PROGRESS_LOG_INTERVAL` seconds.
+        show_status: Called with the run's state whenever it changed.
+        sleep: Sleeps for the given seconds.
+        clock: Returns the current time in seconds.
 
     Raises:
         PublishError: When the run failed or was interrupted, the prompt
@@ -322,56 +429,74 @@ def wait_for_prompt(  # noqa: C901, PLR0913
     unreachable_since: float | None = None
     missing = 0
     interval = poll_interval
-    while True:
-        try:
-            history = http.http_json("GET", f"/history/{prompt_id}")
-            entry = (history or {}).get(prompt_id)
-            if entry is None:
-                state = job_state(http, prompt_id)
-            unreachable_since = None
-        except BridgeError as exc:
-            if not is_transient(exc):
-                raise PublishError(str(exc)) from exc
-            now = clock()
-            unreachable_since = unreachable_since or now
-            if now - unreachable_since > UNREACHABLE_GRACE:
-                msg = f"Lost the connection to ComfyUI while waiting: {exc}"
-                raise PublishError(msg) from exc
-            sleep(interval)
-            continue
+    shown = None
+    with RUN_REPORTS.watch(prompt_id):
+        while True:
+            try:
+                history = http.http_json("GET", f"/history/{prompt_id}")
+                entry = (history or {}).get(prompt_id)
+                if entry is None:
+                    state = job_state(http, prompt_id)
+                unreachable_since = None
+            except BridgeError as exc:
+                if not is_transient(exc):
+                    raise PublishError(str(exc)) from exc
+                now = clock()
+                unreachable_since = unreachable_since or now
+                if now - unreachable_since > UNREACHABLE_GRACE:
+                    msg = (
+                        f"Lost the connection to ComfyUI while waiting: {exc}"
+                    )
+                    raise PublishError(msg) from exc
+                sleep(interval)
+                continue
 
-        if entry is not None:
-            status = entry.get("status") or {}
-            if status.get("status_str") == "error":
+            if entry is not None:
+                status = entry.get("status") or {}
+                if status.get("status_str") == "error":
+                    raise PublishError(describe_run_error(status))
+                if status.get("completed", True):
+                    return entry
+                # Finished without completing (e.g. no outputs ran).
                 raise PublishError(describe_run_error(status))
-            if status.get("completed", True):
-                return entry
-            # Finished without completing (e.g. no outputs ran).
-            raise PublishError(describe_run_error(status))
 
-        if state is None:
-            missing += 1
-            if missing >= MISSING_POLLS:
-                msg = (
-                    "The ComfyUI run was removed from the queue before it "
-                    "finished (cancelled, or ComfyUI restarted)."
-                )
+            if state is None:
+                missing += 1
+                if missing >= MISSING_POLLS:
+                    msg = (
+                        "The ComfyUI run was removed from the queue before "
+                        "it finished (cancelled, or ComfyUI restarted)."
+                    )
+                    raise PublishError(msg)
+            else:
+                missing = 0
+
+            now = clock()
+            if timeout is not None and now - started > timeout:
+                msg = f"ComfyUI didn't finish the run within {timeout:.0f} s."
                 raise PublishError(msg)
-        else:
-            missing = 0
+            report = RUN_REPORTS.get(prompt_id)
+            text = run_status(state, report, prompt)
+            if log_progress and now - last_log >= PROGRESS_LOG_INTERVAL:
+                last_log = now
+                log_progress(
+                    f"Still waiting for ComfyUI ({text}, "
+                    f"{now - started:.0f} s)..."
+                )
 
-        now = clock()
-        if timeout is not None and now - started > timeout:
-            msg = f"ComfyUI didn't finish the run within {timeout:.0f} s."
-            raise PublishError(msg)
-        if log_progress and now - last_log >= PROGRESS_LOG_INTERVAL:
-            last_log = now
-            log_progress(
-                f"Still waiting for ComfyUI ({state or 'unknown'}, "
-                f"{now - started:.0f} s)..."
-            )
-        sleep(interval)
-        interval = min(interval * 1.5, max_poll_interval)
+            # Until the next read, show what the tab reports.
+            due = now + interval
+            interval = min(interval * 1.5, max_poll_interval)
+            while True:
+                if show_status and text != shown:
+                    show_status(text)
+                    shown = text
+                remaining = due - clock()
+                if remaining <= 0:
+                    break
+                sleep(min(REPORT_CHECK_INTERVAL, remaining))
+                report = RUN_REPORTS.get(prompt_id)
+                text = run_status(state, report, prompt)
 
 
 def job_state(http: Http, prompt_id: str) -> str | None:

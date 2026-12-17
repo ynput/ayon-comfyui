@@ -16,9 +16,9 @@ What gets published depends on the node's **Recook on publish** toggle:
   only the AYON save nodes being published (and what they need). It then
   waits for the run in ComfyUI's history: there is no time limit, and the
   ComfyUI tab may be reloaded or closed meanwhile. The tab still shows the
-  run's progress. A small "AYON - ComfyUI" window shows the progress too,
-  with **Cancel render**; cancelling the run in ComfyUI's queue works as
-  well.
+  run's progress. A small "AYON - ComfyUI" window shows the progress too
+  (the running node while the ComfyUI tab is open), with **Cancel render**;
+  cancelling the run in ComfyUI's queue works as well.
 - **Off**: AYON publishes the newest finished run of that save node that
   this AYON session or its ComfyUI tab queued from this workflow (the
   workflow keeps its identity when it is saved under a new workfile name;
