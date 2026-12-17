@@ -1,5 +1,6 @@
 import { app } from "../../scripts/app.js";
 import { AyonBridge, PROTOCOL, bridge_ws_url } from "./lib/ayon_bridge.js";
+import { queue_output_nodes } from "./lib/ayon_queue.js";
 
 const AYON_EXTENSION_NAME = "AYON.ComfyMenu"
 const AYON_SAVE_WORKFILE_COMMAND_ID = "AYON.SaveWorkfile"
@@ -1395,7 +1396,7 @@ app.registerExtension({
         bridge.register('cookPublishNodes', async (data) => {
           const nodes = findPublishNodes(data.instance_ids)
           if (nodes.length) {
-            await app.queuePrompt(0, 1, nodes.map((node) => String(node.id)))
+            await queue_output_nodes(app, nodes.map((node) => String(node.id)))
           }
           return nodes.length
         });
