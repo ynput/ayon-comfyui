@@ -6,10 +6,10 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 from urllib.parse import parse_qs, urlsplit
-from urllib.request import urlretrieve
 
 import pyblish.api
 from ayon_comfyui.api.rpc_stub import PublishType
+from ayon_comfyui.api.util import download
 from ayon_core.pipeline import registered_host
 from ayon_core.pipeline.publish.lib import get_instance_staging_dir
 
@@ -83,7 +83,7 @@ class CollectModel(pyblish.api.InstancePlugin):
         destination = os.path.join(staging_dir, product_name, filename)
         model_file = os.path.join(product_name, filename)
         Path(destination).parent.mkdir(parents=True, exist_ok=True)
-        urlretrieve(model_link, destination)  # noqa: S310
+        download(model_link, destination)
 
         # creating representation
         instance.data["representations"].append(

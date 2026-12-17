@@ -1,10 +1,10 @@
 import os
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
-from urllib.request import urlretrieve
 
 import pyblish.api
 from ayon_comfyui.api.pipeline import ComfyUIHost
+from ayon_comfyui.api.util import download
 from ayon_core.pipeline import registered_host
 from ayon_core.pipeline.publish.lib import get_instance_staging_dir
 
@@ -47,7 +47,7 @@ class CollectImage(pyblish.api.InstancePlugin):
             destination = os.path.join(staging_dir, filename)
             files.append(filename)
             Path(destination).parent.mkdir(parents=True, exist_ok=True)
-            urlretrieve(image, destination)  # noqa: S310
+            download(image, destination)
 
         if len(files) == 1:
             files = files[0]

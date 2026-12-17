@@ -9,10 +9,10 @@ from fractions import Fraction
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlsplit
-from urllib.request import urlretrieve
 
 import pyblish.api
 from ayon_comfyui.api.rpc_stub import PublishType
+from ayon_comfyui.api.util import download
 from ayon_core.lib.transcoding import get_ffprobe_data
 from ayon_core.pipeline import registered_host
 from ayon_core.pipeline.publish import PublishError
@@ -179,7 +179,7 @@ class CollectVideo(pyblish.api.InstancePlugin):
         destination = os.path.join(staging_dir, filename)
         video_info.video_file = filename
         Path(destination).parent.mkdir(parents=True, exist_ok=True)
-        urlretrieve(video_link, destination)  # noqa: S310
+        download(video_link, destination)
 
         # retrieve thumbnail
         thumb_filename = f"{Path(filename).stem}_{extension[1:]}_thumb.png"
@@ -189,7 +189,7 @@ class CollectVideo(pyblish.api.InstancePlugin):
         ).geturl()
         self.log.debug(f"Retrieving generated thumbnail via: {thumb_url}")
         thumb_destination = os.path.join(staging_dir, thumb_filename)
-        urlretrieve(thumb_url, thumb_destination)  # noqa: S310
+        download(thumb_url, thumb_destination)
         video_info.thumbnail_file = thumb_filename
 
         # Each video frame is one frame, starting at 1, without handles.
