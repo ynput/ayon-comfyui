@@ -28,6 +28,23 @@ class ComfyUICreator(Creator):
         """Return stub stored on QRPCManager."""
         return QRPCManager.get_instance().stub
 
+    def get_full_product_name(
+        self,
+        variant: str,
+        prefix: str = "",
+        unique_name: str = "",
+    ) -> str:
+
+        name_parts = []
+        if prefix:
+            name_parts.append(prefix)
+
+        if unique_name:
+            name_parts.append(unique_name)
+
+        name_parts.append(variant)
+        return "_".join(name_parts)
+
 
 class ComfyUIAutoCreator(AutoCreator):
     """Generic ComfyUI autocreator to extend."""
@@ -93,7 +110,6 @@ class ComfyUIAutoCreator(AutoCreator):
                 "task": task_name,
                 "variant": self.default_variant,
                 "productName": product_name,
-                "projectName": project_name,
             }
             data.update(
                 self.get_dynamic_data(
@@ -132,7 +148,6 @@ class ComfyUIAutoCreator(AutoCreator):
             existing_instance["folderPath"] = folder_path
             existing_instance["task"] = task_name
             existing_instance["productName"] = product_name
-            existing_instance["projectName"] = project_name
 
 
 class ComfyUILoader(LoaderPlugin):
