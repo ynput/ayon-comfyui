@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pyblish.api
 from ayon_core.pipeline import registered_host
-from ayon_core.pipeline.publish import KnownPublishError
+from ayon_core.pipeline.publish import PublishError
 from ayon_core.pipeline.publish.lib import get_instance_staging_dir
 
 if TYPE_CHECKING:
@@ -39,7 +39,7 @@ class SaveCurrentScene(pyblish.api.ContextPlugin):
         workflow = (context.data.get("comfyuiApiPrompt") or {}).get("workflow")
         if not isinstance(workflow, dict):
             msg = "The ComfyUI workflow to publish wasn't collected."
-            raise KnownPublishError(msg)
+            raise PublishError(msg, title="Can't save the workfile")
 
         host: ComfyUIHost = registered_host()
         self.log.debug(f"Saving current file: {current_file}")  # noqa: G004
@@ -49,7 +49,7 @@ class SaveCurrentScene(pyblish.api.ContextPlugin):
                 host.stub.save_workfile_snapshot(current_file, workflow)
         except OSError as exc:
             msg = f"Unable to save the workfile '{current_file}': {exc}"
-            raise KnownPublishError(msg) from exc
+            raise PublishError(msg, title="Can't save the workfile") from exc
 
         self._stage_workfile(context, current_file)
 

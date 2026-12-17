@@ -25,6 +25,10 @@ What gets published depends on the node's **Recook on publish** toggle:
   a duplicated workflow doesn't). Another artist's run of the same workfile
   is never used. Publishing waits for nothing: run the workflow first. If a
   newer run is still in progress, publishing asks you to wait for it.
+  Without a finished run, **Validate Outputs** reports the product, with
+  actions to select its node, enable **Recook on publish**, or **Cook
+  now**: run the node in the ComfyUI tab, then publish again once it
+  finished.
 
 The published version gets the files the save node wrote, a thumbnail, and
 the run's API prompt and workflow as `instance.data["comfyui"]`.

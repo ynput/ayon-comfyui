@@ -843,8 +843,9 @@ def video_frame_range(
         tags = stream.get("tags")
         duration = (
             _positive_number(stream.get("duration"))
-            or _tag_duration(
-                tags.get("DURATION") if isinstance(tags, dict) else None
+            or (
+                _tag_duration(tags.get("DURATION"))
+                if isinstance(tags, dict) else None
             )
             or (
                 _positive_number(container.get("duration"))

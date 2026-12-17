@@ -10,7 +10,10 @@ if TYPE_CHECKING:
 
 from ayon_core.host.interfaces import SaveWorkfileOptionalData
 from ayon_core.pipeline import registered_host
-from ayon_core.pipeline.publish import get_errored_plugins_from_context
+from ayon_core.pipeline.publish import (
+    PublishError,
+    get_errored_plugins_from_context,
+)
 from ayon_core.pipeline.workfile import (
     save_next_version,
 )
@@ -74,14 +77,23 @@ class IncrementWorkfile(pyblish.api.InstancePlugin):
                     ),
                 )
                 new_scene_path = host.get_current_workfile()
-        except BridgeError as exc:
-            if exc.code != "workflow_closed":
-                raise
-            # Published fine; there's just no tab left to version up.
-            self.log.warning(
-                "Not incrementing the workfile: the ComfyUI workflow '%s' "
-                "was closed while publishing.",
-                (workflow or {}).get("workflow_label"),
-            )
-            return
+        except RuntimeError as exc:
+            if isinstance(exc, BridgeError) and exc.code == "workflow_closed":
+                # Published fine; there's just no tab left to version up.
+                self.log.warning(
+                    "Not incrementing the workfile: the ComfyUI workflow '%s' "
+                    "was closed while publishing.",
+                    (workflow or {}).get("workflow_label"),
+                )
+                return
+            raise PublishError(
+                "The workfile was published, but not incremented to the"
+                " next version.",
+                title="Can't increment the workfile",
+                description=(
+                    f"{exc}\n\n"
+                    "The workfile itself was published. Instead of publishing"
+                    " again, save the next version with the Workfiles tool."
+                ),
+            ) from exc
         self.log.info(f"Incremented workfile to: {new_scene_path}")  # noqa: G004
