@@ -756,7 +756,7 @@ app.registerExtension({
           const local_this = get_this();
           
           if (!recook){
-            return local_this.map_images[node.id]
+            return local_this.map_images[node.id] ?? []
           }
 
           reset_expectations(node.id)
@@ -764,7 +764,7 @@ app.registerExtension({
           await waitForFlag(() => predictate_is_resolved())
           reset_expectations()
 
-          return local_this.map_images[node.id]
+          return local_this.map_images[node.id] ?? []
         }
 
         function addNodeAtCenter_v1(type) {
@@ -1037,6 +1037,44 @@ app.registerExtension({
   
             }
           return JSON.stringify([]); // none found
+        });
+
+        function findPublishNodes(instance_ids) {
+          return app.graph.nodes.filter((node) => {
+            const info_widget = node.widgets?.find(widget => widget.name == "ayon_info")
+            if (!info_widget?.value) {
+              return false
+            }
+            return instance_ids.includes(JSON.parse(info_widget.value).instance_id)
+          })
+        }
+
+        this.IFRAMERPC.register('selectPublishNodes', (data) => {
+          const nodes = findPublishNodes(data.instance_ids)
+          app.canvas.selectNodes(nodes)
+          if (nodes.length) {
+            app.canvas.centerOnNode(nodes[0])
+          }
+          app.canvas.setDirty(true, true)
+          return nodes.length
+        });
+
+        this.IFRAMERPC.register('setPublishNodesRecook', (data) => {
+          const nodes = findPublishNodes(data.instance_ids)
+          for (const node of nodes) {
+            node.widgets.find(widget => widget.name == "recook").value = data.recook
+          }
+          app.graph.afterChange()
+          app.graph.setDirtyCanvas(true, true)
+          return nodes.length
+        });
+
+        this.IFRAMERPC.register('cookPublishNodes', async (data) => {
+          const nodes = findPublishNodes(data.instance_ids)
+          for (const node of nodes) {
+            await getNodeImages(node, true)
+          }
+          return nodes.length
         });
 
         this.IFRAMERPC.register('addLoadProductNode', (data) => {

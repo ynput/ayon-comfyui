@@ -54,6 +54,18 @@ window.onload = async (e) => {
     return await IFRAME_RPC.call('getPublishNodeImages', data)
   })
 
+  RPC.addRoute('selectPublishNodes', async (data) => {
+    return await IFRAME_RPC.call('selectPublishNodes', data)
+  })
+
+  RPC.addRoute('setPublishNodesRecook', async (data) => {
+    return await IFRAME_RPC.call('setPublishNodesRecook', data)
+  })
+
+  RPC.addRoute('cookPublishNodes', async (data) => {
+    return await IFRAME_RPC.call('cookPublishNodes', data)
+  })
+
   RPC.addRoute('addLoadProductNode', async (data) => {
     return await IFRAME_RPC.call('addLoadProductNode', data)
   })
