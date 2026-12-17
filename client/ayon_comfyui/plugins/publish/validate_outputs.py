@@ -19,6 +19,16 @@ def get_errored_instance_ids(
     ]
 
 
+def check_nodes_found(node_count: int | None) -> None:
+    # `None` when the call failed in ComfyUI, e.g. an outdated page
+    if not node_count:
+        msg = (
+            "ComfyUI handled no publish nodes. Reload the ComfyUI page "
+            "(Ctrl+Shift+R) and try again."
+        )
+        raise RuntimeError(msg)
+
+
 class SelectInvalidAction(pyblish.api.Action):
     """Select the nodes without output in ComfyUI."""
 
@@ -28,7 +38,9 @@ class SelectInvalidAction(pyblish.api.Action):
 
     def process(self, context, plugin):  # noqa: D102
         instance_ids = get_errored_instance_ids(context, plugin)
-        registered_host().stub.select_publish_nodes(instance_ids)
+        check_nodes_found(
+            registered_host().stub.select_publish_nodes(instance_ids)
+        )
 
 
 class EnableRecookAction(pyblish.api.Action):
@@ -40,8 +52,10 @@ class EnableRecookAction(pyblish.api.Action):
 
     def process(self, context, plugin):  # noqa: D102
         instance_ids = get_errored_instance_ids(context, plugin)
-        registered_host().stub.set_publish_nodes_recook(
-            instance_ids, recook=True
+        check_nodes_found(
+            registered_host().stub.set_publish_nodes_recook(
+                instance_ids, recook=True
+            )
         )
         self.log.info("Enabled recook on publish. Publish again.")
 
@@ -55,7 +69,9 @@ class CookNowAction(pyblish.api.Action):
 
     def process(self, context, plugin):  # noqa: D102
         instance_ids = get_errored_instance_ids(context, plugin)
-        registered_host().stub.cook_publish_nodes(instance_ids)
+        check_nodes_found(
+            registered_host().stub.cook_publish_nodes(instance_ids)
+        )
         self.log.info("Workflow finished. Publish again.")
 
 
