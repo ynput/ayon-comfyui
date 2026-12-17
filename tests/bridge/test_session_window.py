@@ -12,6 +12,7 @@ import os
 import sys
 import types
 from pathlib import Path
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 try:
@@ -154,7 +155,10 @@ def test_session_window():
     if QtWidgets is None:
         import pytest
         pytest.skip("needs qtpy and a Qt binding")
-    assert main() == 0, FAILS
+    # `load_bridge_module` replaces `ayon_comfyui` modules with stand-ins;
+    # the other tests need theirs back.
+    with mock.patch.dict(sys.modules):
+        assert main() == 0, FAILS
 
 
 if __name__ == "__main__":
