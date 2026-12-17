@@ -17,6 +17,7 @@ ComfyUI process when AYON launched it, and the lifetime of the session:
 from __future__ import annotations
 
 import concurrent.futures
+import contextlib
 import logging
 import os
 import socket
@@ -29,6 +30,7 @@ from typing import TYPE_CHECKING, Any
 
 from qtpy import QtCore, QtGui, QtWidgets
 
+from ayon_comfyui.api import comfy_publish
 from ayon_comfyui.api.bridge_client import (
     ADDON_VERSION,
     PROTOCOL,
@@ -44,7 +46,7 @@ from ayon_comfyui.api.menu_actions import (
 from ayon_comfyui.api.rpc_stub import RPCStub
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
 log = logging.getLogger(__name__)
 
@@ -148,6 +150,9 @@ class ComfyUIBridge(QtCore.QObject):
             "requestSaveWorkfile", self._handle_request_save
         )
         self.client.register_handler("pingAyonMenu", self._handle_ping)
+        self.client.register_handler(
+            "reportRun", comfy_publish.RUN_REPORTS.report
+        )
 
         self._started_at = time.monotonic()
         self._ever_connected = False
@@ -163,6 +168,9 @@ class ComfyUIBridge(QtCore.QObject):
         self._shutting_down = False
         # Startup failed and the artist is being told; ignore late events.
         self._failed = False
+        # While busy, actions requested by the tab wait (see `busy`).
+        self._busy = 0
+        self._deferred: list[Callable[[], Any]] = []
 
         self._sig_call.connect(self._run_callable)
         self._sig_event.connect(self._handle_event)
@@ -476,6 +484,27 @@ class ComfyUIBridge(QtCore.QObject):
 
         future.add_done_callback(_log_failure)
 
+    def show_notice(self, message: str) -> None:
+        """Show `message` to the artist in the ComfyUI tab, as a warning.
+
+        Doesn't wait for the tab. Without a tab, or with one older than
+        this addon, nothing is shown; log the message as well.
+        """
+        try:
+            future = self.client.call_nowait(
+                "showNotice", {"message": message}
+            )
+        except Exception:  # noqa: BLE001
+            log.debug("Unable to show a notice in ComfyUI", exc_info=True)
+            return
+
+        def _log_failure(done: concurrent.futures.Future) -> None:
+            if not done.cancelled() and done.exception() is not None:
+                log.debug("Unable to show a notice in ComfyUI: %s",
+                          done.exception())
+
+        future.add_done_callback(_log_failure)
+
     # --- requests from the tab (bridge worker thread) ---------------------
 
     def run_in_main_thread(self, func: Callable[[], Any]) -> None:
@@ -487,7 +516,30 @@ class ComfyUIBridge(QtCore.QObject):
         """
         self._sig_call.emit(func)
 
+    @contextlib.contextmanager
+    def busy(self) -> Iterator[None]:
+        """Hold back actions requested by the ComfyUI tab until done.
+
+        For long operations on the Qt main thread that keep processing
+        events, e.g. waiting for a render while publishing: otherwise e.g.
+        "AYON > Save Workfile" clicked in the tab would run in the middle of
+        it. The tab still gets its answer right away. Use on the Qt main
+        thread.
+        """
+        self._busy += 1
+        try:
+            yield
+        finally:
+            self._busy -= 1
+            if not self._busy and self._deferred:
+                deferred, self._deferred = self._deferred, []
+                for func in deferred:
+                    self.run_in_main_thread(func)
+
     def _run_callable(self, func: Callable[[], Any]) -> None:
+        if self._busy:
+            self._deferred.append(func)
+            return
         try:
             func()
         except Exception:

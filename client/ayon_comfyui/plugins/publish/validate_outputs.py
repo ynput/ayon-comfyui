@@ -9,6 +9,8 @@ from ayon_core.pipeline.publish import (
     get_errored_instances_from_context,
 )
 
+from ayon_comfyui.api.publish_lib import COMFYUI_KEY
+
 
 def get_errored_instance_ids(
     context: pyblish.api.Context, plugin: type[pyblish.api.Plugin]
@@ -60,7 +62,7 @@ class EnableRecookAction(pyblish.api.Action):
 
 
 class CookNowAction(pyblish.api.Action):
-    """Run the workflow for the nodes without output."""
+    """Run the workflow in ComfyUI for the nodes without output."""
 
     label = "Cook now"
     on = "failed"
@@ -71,13 +73,16 @@ class CookNowAction(pyblish.api.Action):
         check_nodes_found(
             registered_host().stub.cook_publish_nodes(instance_ids)
         )
-        self.log.info("Workflow finished. Publish again.")
+        self.log.info(
+            "Queued the workflow in ComfyUI. Publish again once it finished."
+        )
 
 
 class ValidateOutputs(pyblish.api.InstancePlugin):
     """Validate that the product's node has an output to publish.
 
-    A node only has outputs after the workflow ran in ComfyUI.
+    A node only has outputs after the workflow ran in ComfyUI. With "Recook
+    on publish" the publish runs it, so there is nothing to check here.
     """
 
     order = pyblish.api.ValidatorOrder
@@ -87,14 +92,15 @@ class ValidateOutputs(pyblish.api.InstancePlugin):
     actions = [SelectInvalidAction, EnableRecookAction, CookNowAction]
 
     def process(self, instance: pyblish.api.Instance) -> None:
-        if instance.data.get("representations"):
+        run = instance.data[COMFYUI_KEY]
+        if run["recooked"] or run["outputs"]:
             return
 
         product_name = instance.data["productName"]
         msg = (
             f"'{product_name}' has no output to publish. Run the workflow "
-            "in ComfyUI or enable 'Recook on publish' on its node, then "
-            "publish again."
+            "in this session's ComfyUI tab or enable 'Recook on publish' on "
+            "its node, then publish again."
         )
         raise PublishValidationError(
             msg,
@@ -113,11 +119,13 @@ class ValidateOutputs(pyblish.api.InstancePlugin):
             Press **Run** in ComfyUI or use the **Cook now** action, wait
             for the workflow to finish and then publish again.
 
+            Only runs of this workflow that were started from this AYON
+            session or its ComfyUI tab count, and only when they finished
+            successfully. Runs of a copy of the workflow, or from another
+            browser tab or artist, are never published.
+
             To avoid this, enable **Recook on publish** on the node, e.g.
             with the **Enable recook on publish** action. Publishing then
             runs the workflow for the node itself, so it always publishes
             the output of the current workflow.
-
-            If the workflow did run, the publish log of the collector shows
-            why its output was skipped, e.g. an unsupported file type.
         """)
