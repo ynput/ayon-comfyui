@@ -1574,7 +1574,10 @@ app.registerExtension({
           })
         }
 
+        // The publish nodes' validator actions, for the published workflow:
+        // they need its live graph, so it must be the active one.
         bridge.register('selectPublishNodes', (data) => {
+          require_active(target_workflow(data), "select its AYON save nodes")
           const nodes = findPublishNodes(data.instance_ids)
           app.canvas.selectNodes(nodes)
           if (nodes.length) {
@@ -1585,6 +1588,7 @@ app.registerExtension({
         });
 
         bridge.register('setPublishNodesRecook', (data) => {
+          require_active(target_workflow(data), "change its AYON save nodes")
           const nodes = findPublishNodes(data.instance_ids)
           for (const node of nodes) {
             node.widgets.find(widget => widget.name == "recook").value = data.recook
@@ -1597,6 +1601,7 @@ app.registerExtension({
         // Runs the publish nodes like the artist would run them as selected
         // output nodes, so the run is remembered as this tab's own.
         bridge.register('cookPublishNodes', async (data) => {
+          require_active(target_workflow(data), "run its AYON save nodes")
           const nodes = findPublishNodes(data.instance_ids)
           if (nodes.length) {
             await app.queuePrompt(0, 1, nodes.map((node) => String(node.id)))
