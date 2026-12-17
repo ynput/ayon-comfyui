@@ -7,6 +7,7 @@ connection, offscreen. Needs aiohttp, qtpy and a Qt binding, but not AYON:
 """
 
 import concurrent.futures
+import contextlib
 import importlib.util
 import os
 import sys
@@ -46,6 +47,7 @@ def load_bridge_module():
     sys.modules[menu_actions.__name__] = menu_actions
     rpc_stub = types.ModuleType("ayon_comfyui.api.rpc_stub")
     rpc_stub.RPCStub = lambda client: None
+    rpc_stub.target_workflow = lambda target: contextlib.nullcontext()
     sys.modules[rpc_stub.__name__] = rpc_stub
 
     spec = importlib.util.spec_from_file_location(
