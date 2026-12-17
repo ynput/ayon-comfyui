@@ -1,14 +1,12 @@
 from __future__ import annotations
 
 import inspect
-import re
 from typing import Any
 
 from ayon_comfyui.api.pipeline import list_instances
 from ayon_comfyui.api.plugin import ComfyUICreator
-from ayon_core.lib import BoolDef, MaterialSymbolsIcon, NumberDef, TextDef
-from ayon_core.pipeline import CreatedInstance, CreatorError
-from ayon_core.pipeline.create import PRODUCT_NAME_ALLOWED_SYMBOLS
+from ayon_core.lib import BoolDef, MaterialSymbolsIcon, NumberDef
+from ayon_core.pipeline import CreatedInstance
 
 
 class CreateImage(ComfyUICreator):
@@ -24,8 +22,6 @@ class CreateImage(ComfyUICreator):
     product_base_type = "image"
     description = "Image generated using ComfyUI"
 
-    default_img_name = "ayon"
-
     icon = MaterialSymbolsIcon("imagesmode")
 
     enabled = True
@@ -37,32 +33,11 @@ class CreateImage(ComfyUICreator):
         pre_create_data: dict[str, bool | str],
     ) -> None:
         keep_metadata: bool = pre_create_data.get("keep_metadata")
-        prefix: str = pre_create_data.get("file_prefix")
-        use_unique_name: bool = pre_create_data.get("use_unique_name")
-        unique_name: str = pre_create_data.get("unique_name")
         compress_level: float = pre_create_data.get("compress_level")
         force_recook: bool = pre_create_data.get("force_recook_on_publish")
 
-        if not use_unique_name:
-            unique_name = ""
-
-        prefix = re.sub(f"[^{PRODUCT_NAME_ALLOWED_SYMBOLS}]+", "", prefix)
-
-        unique_name = re.sub(
-            f"[^{PRODUCT_NAME_ALLOWED_SYMBOLS}]+", "", unique_name
-        )
-
-        product_name = self.get_full_product_name(
-            product_name,
-            prefix=prefix,
-            unique_name=unique_name,
-        )
-
         creator_attributes = {
             "keep_metadata": keep_metadata,
-            "use_unique_name": use_unique_name,
-            "prefix": prefix,
-            "unique_name": unique_name,
             "compression_level": int(compress_level),
             "force_recook_on_publish": force_recook,
         }
@@ -72,22 +47,6 @@ class CreateImage(ComfyUICreator):
                 "creator_attributes": creator_attributes,
             }
         )
-
-        # Check for collisions with existing names.
-        instances = [
-            instance
-            for instance in list_instances()
-            if instance.get("productType") == self.product_type
-        ]
-
-        if any(
-            instance.get("productName") == product_name
-            for instance in instances
-        ):
-            raise CreatorError(
-                "Name collision. "  # noqa: EM101
-                "please specify a different prefix / unique name"
-            )
 
         new_instance = CreatedInstance(
             self.product_type, product_name, data, self
@@ -135,23 +94,6 @@ class CreateImage(ComfyUICreator):
                 "force_recook_on_publish",
                 default=False,
                 label="Force re-cook on publish",
-            ),
-            TextDef(
-                "file_prefix",
-                multiline=False,
-                default=self.default_img_name,
-                label="Extra prefix for file",
-            ),
-            BoolDef(
-                "use_unique_name",
-                default=True,
-                label="Use unique product name",
-            ),
-            TextDef(
-                "unique_name",
-                multiline=False,
-                default=self.default_img_name,
-                label="Unique name included in saved file",
             ),
             NumberDef(
                 "compress_level",

@@ -20,22 +20,8 @@ from torch import Tensor
 
 
 def get_filename_prefix(ayon_json: dict) -> str:
-
-    creator_attrs = ayon_json["creator_attributes"]
     product_name = ayon_json["productName"]
-
-    file_prefix = creator_attrs.get("prefix", "")
-    use_unique_name = creator_attrs.get("use_unique_name", True)
-    unique_name = creator_attrs.get("unique_name", "")
-
-    if use_unique_name and unique_name:
-        file_prefix = f"{file_prefix}_{unique_name}"
-
-    # if no prefix or unique_name is provided, fallback to the product name
-    if not file_prefix:
-        file_prefix = product_name
-
-    return f"AYON/{product_name}/{file_prefix}"
+    return f"AYON/{ayon_json['instance_id']}/{product_name}"
 
 
 class AyonSaveNode(io.ComfyNode):
