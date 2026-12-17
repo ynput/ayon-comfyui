@@ -338,6 +338,34 @@ class RPCClientStub:  # noqa: PLR0904
         """
 
     @tab_method()
+    def selectPublishNodes(self, *, instance_ids: list[str]) -> int:  # noqa: N802
+        """Call selectPublishNodes.
+
+        Selects and frames the publish nodes of the instance ids.
+        Returns the number of nodes found.
+        """
+
+    @tab_method()
+    def setPublishNodesRecook(  # noqa: N802
+        self, *, instance_ids: list[str], recook: bool
+    ) -> int:
+        """Call setPublishNodesRecook.
+
+        Sets "Recook on publish" on the publish nodes of the instance ids.
+        Returns the number of nodes found.
+        """
+
+    @tab_method(timeout=None)
+    def cookPublishNodes(self, *, instance_ids: list[str]) -> int:  # noqa: N802
+        """Call cookPublishNodes.
+
+        Runs the workflow for the publish nodes of the instance ids.
+        Returns the number of nodes found.
+
+        Waits until graph has finished cooking.
+        """
+
+    @tab_method()
     def addLoadProductNode(  # noqa: N802
         self, *, container_json: str, node_type: str
     ) -> None:
@@ -966,3 +994,19 @@ class RPCStub:  # noqa : PLR0904
             "type": str(output.get("type") or "output"),
         })
         return f"{join_url(self._base_url, '/api/view')}?{query}"
+
+    def select_publish_nodes(self, instance_ids: list[str]) -> int:
+        """Select the publish nodes of the instances in ComfyUI."""
+        return self.client_stub.selectPublishNodes(instance_ids=instance_ids)
+
+    def set_publish_nodes_recook(
+        self, instance_ids: list[str], *, recook: bool
+    ) -> int:
+        """Set "Recook on publish" on the publish nodes of the instances."""
+        return self.client_stub.setPublishNodesRecook(
+            instance_ids=instance_ids, recook=recook
+        )
+
+    def cook_publish_nodes(self, instance_ids: list[str]) -> int:
+        """Run the workflow for the publish nodes of the instances."""
+        return self.client_stub.cookPublishNodes(instance_ids=instance_ids)
