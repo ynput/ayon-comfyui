@@ -1351,6 +1351,9 @@ app.registerExtension({
           if (data?.snapshot && target.workflow) {
             SNAPSHOTS.set(target.workflow, state)
           }
+          // Read from the live graph before awaiting anything else, while
+          // it still is the target's.
+          const identity = workflow_identity(target.workflow)
           const workfile_path = claimed_workfile_path(target.workflow, get_ayon_extra())
           const shared = workfile_path && store
             ? await find_tab_with_workfile(store, workfile_path, target.workflow)
@@ -1359,7 +1362,7 @@ app.registerExtension({
             prompt: output,
             workflow,
             client_id: app.api.clientId ?? app.api.initialClientId ?? null,
-            ...workflow_identity(target.workflow),
+            ...identity,
             workfile_path,
             // Another tab that has the same AYON workfile open.
             workfile_open_in: shared ? workflow_label(shared) : null,
