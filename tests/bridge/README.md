@@ -26,7 +26,7 @@ pytest tests
   isolation between AYON sessions, relaying requests and responses (and
   refusing injected or late ones), failing in-flight requests when a peer
   leaves, large messages, hello timeout, pairing code expiry, a host
-  ending its session (the tab is closed with 4005 and can't rejoin).
+  ending its session (its tab gets 4005, also when it comes back).
 - `test_client.py`: the AYON side against the relay served under a
   sub-path: `check_plugin()` errors naming the plugin and addon versions, a
   warning for a plugin from another addon version, calls in both

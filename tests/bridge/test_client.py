@@ -371,8 +371,10 @@ def main():
     check(wait_for(lambda: tab2.ws.closed)
           and tab2.ws.close_code == relay.CLOSE_SESSION_ENDED,
           "stopping ends the session for the tab")
-    check(client.session_id not in server.bridge.sessions,
-          "relay forgot the stopped session")
+    tab3 = Tab()
+    check(tab3.connect(credential=cred) == {
+        "closed": relay.CLOSE_SESSION_ENDED,
+    }, "a tab coming back to the stopped session is told it ended")
 
     # Protocol rejection -> 'rejected' event, no reconnect loop
     client_mod.PROTOCOL = 99

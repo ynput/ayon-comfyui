@@ -298,7 +298,7 @@ async def main():
         check(closed.get("code") == 4005, "ended session closes its tab")
         await host3.close()
         t, r = await tab_connect(s, credential=t3w["credential"])
-        check(r.get("code") == 4004, "ended session is forgotten")
+        check(r.get("code") == 4005, "a tab coming back is told it ended")
         t, r = await tab_connect(s, pair_code=unused)
         check(r.get("code") == 4001, "ended session's pairing codes dropped")
 

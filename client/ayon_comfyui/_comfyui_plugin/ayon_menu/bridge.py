@@ -19,8 +19,9 @@ Protocol (JSON text frames):
 - Host only: {type: pair_code} -> {type: pair_code, code, expires_in}
   The host opens `/ayon/pair#code=<code>` in the browser; the tab trades the
   one-time code for a credential it keeps in its `sessionStorage`.
-- Host only: {type: end} when AYON ends the session. The server forgets the
-  session and closes the tab with 4005, so it can tell the artist at once.
+- Host only: {type: end} when AYON ends the session. The server closes the
+  tab with 4005, also when it comes back later, so it can tell the artist
+  at once.
 - Relayed both ways:
     {type: request, id, method, params}
     {type: response, id, result} or {type: response, id, error}
@@ -125,6 +126,7 @@ class Session:
         self.tab: web.WebSocketResponse | None = None
         self.host_info: dict = {}
         self.host_left_at: float | None = time.monotonic()
+        self.ended = False
         # Ids of relayed requests that still await a response, per
         # direction: requests sent *to* the tab / *to* the host.
         self.pending = {"tab": set(), "host": set()}
@@ -299,6 +301,9 @@ class Bridge:
             # register its session again yet.
             await _close(ws, CLOSE_UNKNOWN_SESSION, "Unknown AYON session")
             return None
+        if session.ended:
+            await _close(ws, CLOSE_SESSION_ENDED, "AYON session ended")
+            return None
 
         await self._attach(session, "tab", ws)
         await _send(ws, {
@@ -441,7 +446,7 @@ class Bridge:
                 "expires_in": PAIR_CODE_TTL,
             })
         elif kind == "end" and role == "host":
-            self.sessions.pop(session.id, None)
+            session.ended = True
             for code, entry in list(self.pair_codes.items()):
                 if entry[0] == session.id:
                     del self.pair_codes[code]
