@@ -30,12 +30,14 @@ except Exception as exc:  # noqa: BLE001
     SKIP_REASON = f"ayon-core with Qt isn't importable: {exc}"
 else:
     SKIP_REASON = ""
-    # Use the real `ayon_comfyui` package, see `test_pickers_ayon_core.py`.
-    for _name in [
-        name for name in sys.modules
-        if name == "ayon_comfyui" or name.startswith("ayon_comfyui.")
-    ]:
-        del sys.modules[_name]
+    # Use the real `ayon_comfyui` package, see `test_pickers_ayon_core.py`,
+    # unless that already imported it: its tests hold on to those modules.
+    if getattr(sys.modules.get("ayon_comfyui"), "__file__", None) is None:
+        for _name in [
+            name for name in sys.modules
+            if name == "ayon_comfyui" or name.startswith("ayon_comfyui.")
+        ]:
+            del sys.modules[_name]
     sys.path.insert(0, str(_stubs.CLIENT_DIR))
 
 CREATORS = {

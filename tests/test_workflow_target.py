@@ -12,6 +12,7 @@ import sys
 import tempfile
 import types
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(__file__))
 import _stubs  # noqa: E402, F401
@@ -122,7 +123,11 @@ class TargetTests(unittest.TestCase):
         self.stub.pin_publisher_workflow()
         self.client.active = B
         self.client.contexts["key-b"] = None
-        self.stub.list_containers()
+        with mock.patch.object(
+            rpc_stub, "get_current_context",
+            lambda: {"project_name": "demo"},
+        ):
+            self.stub.list_containers()
         self.assertEqual(
             self.client.keys_of("setImprintContext"), [None])
         self.assertEqual(
