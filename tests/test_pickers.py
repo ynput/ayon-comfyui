@@ -30,7 +30,7 @@ def eid(number: int) -> str:
 
 
 F1, F2 = eid(1), eid(2)
-P1, P2, P3 = eid(11), eid(12), eid(13)
+P1, P2, P3, P4 = eid(11), eid(12), eid(13), eid(14)
 V1, V2, V3, VH = eid(21), eid(22), eid(23), eid(24)
 R1, R2, R3, R4 = eid(31), eid(32), eid(33), eid(34)
 
@@ -45,6 +45,9 @@ PRODUCTS = {
          "folderId": F1},
     P3: {"id": P3, "name": "modelMain", "productType": "model",
          "folderId": F2},
+    # A studio's product type for models.
+    P4: {"id": P4, "name": "modelHero", "productType": "heroModel",
+         "productBaseType": "model", "folderId": F2},
 }
 VERSIONS = {
     V1: {"id": V1, "version": 1, "productId": P1},
@@ -64,8 +67,12 @@ REPRES = {
 class FakeApi:
     """The `ayon_api` calls the pickers make, over the entities above."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, base_types: bool = True) -> None:
         self.calls: list[str] = []
+        self.base_types = base_types
+
+    def is_product_base_type_supported(self) -> bool:
+        return self.base_types
 
     def get_folders(self, project_name, folder_ids=None, has_products=None,
                     fields=None):
@@ -84,7 +91,10 @@ class FakeApi:
                 continue
             if product_ids is not None and product["id"] not in product_ids:
                 continue
-            yield dict(product)
+            product = dict(product)
+            if "productBaseType" not in (fields or ()):
+                product.pop("productBaseType", None)
+            yield product
 
     def get_versions(self, project_name, product_ids=None, version_ids=None,
                      hero=True, fields=None):
@@ -292,6 +302,20 @@ class QueryTests(unittest.TestCase):
             {"node_type": "AYON Load 3D Model", "folder_id": F1}
         )
         self.assertEqual(options["products"], [])
+
+    def test_options_product_base_type(self) -> None:
+        params = {"node_type": "AYON Load 3D Model", "folder_id": F2}
+        options = self.service.options(params)
+        self.assertEqual(
+            [product["name"] for product in options["products"]],
+            ["modelHero", "modelMain"],
+        )
+        # A server without product base types isn't asked for them.
+        options = make_service(FakeApi(base_types=False)).options(params)
+        self.assertEqual(
+            [product["name"] for product in options["products"]],
+            ["modelMain"],
+        )
 
     def test_no_project(self) -> None:
         with self.assertRaisesRegex(pickers.PickerError, "no current project"):

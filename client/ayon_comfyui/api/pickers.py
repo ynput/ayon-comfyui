@@ -365,10 +365,14 @@ class PickerService:
         return loader
 
     def _products(self, project_name: str, folder_id: str) -> list[dict]:
+        fields = {"id", "name", "productType", "folderId"}
+        base_type_supported = getattr(
+            self._api, "is_product_base_type_supported", None
+        )
+        if base_type_supported and base_type_supported():
+            fields.add("productBaseType")
         return list(self._api.get_products(
-            project_name,
-            folder_ids=[folder_id],
-            fields={"id", "name", "productType", "folderId"},
+            project_name, folder_ids=[folder_id], fields=fields
         ))
 
     def _versions(self, project_name: str, product_id: str) -> list[dict]:
@@ -434,15 +438,18 @@ class PickerService:
             partial(self._products, project_name, folder_id),
             refresh=refresh,
         )
-        product_filter = set(
-            getattr(loader, "product_base_types", None)
-            or getattr(loader, "product_types", None)
-            or ()
-        )
+        # As `LoaderPlugin.is_compatible_loader` filters products.
+        product_filter = getattr(loader, "product_base_types", None)
+        if product_filter is None:
+            product_filter = getattr(loader, "product_types", None)
+        product_filter = set(product_filter or ())
         if "*" not in product_filter:
             products = [
                 product for product in products
-                if product.get("productType") in product_filter
+                if (
+                    product.get("productBaseType")
+                    or product.get("productType")
+                ) in product_filter
             ]
         result = {
             "products": sorted(

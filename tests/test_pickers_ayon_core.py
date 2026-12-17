@@ -109,6 +109,34 @@ class DiscoveryTests(unittest.TestCase):
         self.assertFalse(model.is_compatible_loader(
             {"product": product, "representation": PNG}))
 
+    def test_model_picker_lists_product_type_aliases(self) -> None:
+        folder_id = "f" * 32
+
+        class Api:
+            @staticmethod
+            def is_product_base_type_supported() -> bool:
+                return True
+
+            @staticmethod
+            def get_products(project_name, folder_ids, fields) -> list:
+                # A studio's product type with the base type "model".
+                return [{
+                    "id": "a" * 32, "name": "modelHero",
+                    "productType": "heroModel", "productBaseType": "model",
+                    "folderId": folder_id,
+                }]
+
+        service = pickers.PickerService(
+            Api(), project_name=lambda: "demo", loaders=lambda: self.loaders
+        )
+        options = service.options(
+            {"node_type": "AYON Load 3D Model", "folder_id": folder_id}
+        )
+        self.assertEqual(
+            [product["name"] for product in options["products"]],
+            ["modelHero"],
+        )
+
     def test_load_into_node_action(self) -> None:
         action = next(
             cls for cls in self.plugins
