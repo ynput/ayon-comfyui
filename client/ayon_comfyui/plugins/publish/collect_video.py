@@ -153,7 +153,10 @@ class CollectVideo(pyblish.api.InstancePlugin):
         video_info.thumbnail_extension = ".png"
 
         instance.data["anatomyData"] = instance.context.data["anatomyData"]
-        staging_dir = get_instance_staging_dir(instance)
+        staging_dir = os.path.join(
+            get_instance_staging_dir(instance),
+            instance.data["productName"],
+        )
         self.log.debug("Outputting video to %s", staging_dir)
 
         video_link = next(iter(image_urls))
@@ -177,12 +180,8 @@ class CollectVideo(pyblish.api.InstancePlugin):
             )
             return
         video_info.video_extension = extension
-        destination = os.path.join(
-            staging_dir, instance.data.get("productName"), filename
-        )
-        video_info.video_file = os.path.join(
-            instance.data.get("productName"), filename
-        )
+        destination = os.path.join(staging_dir, filename)
+        video_info.video_file = filename
         Path(destination).parent.mkdir(parents=True, exist_ok=True)
         urlretrieve(video_link, destination)  # noqa: S310
 
@@ -193,13 +192,9 @@ class CollectVideo(pyblish.api.InstancePlugin):
             query=naive_reconstruct_querydict(query)
         ).geturl()
         self.log.debug(f"Retrieving generated thumbnail via: {thumb_url}")
-        thumb_destination = os.path.join(
-            staging_dir, instance.data.get("productName"), thumb_filename
-        )
+        thumb_destination = os.path.join(staging_dir, thumb_filename)
         urlretrieve(thumb_url, thumb_destination)  # noqa: S310
-        video_info.thumbnail_file = os.path.join(
-            instance.data.get("productName"), thumb_filename
-        )
+        video_info.thumbnail_file = thumb_filename
 
         # Each video frame is one frame, starting at 1, without handles.
         # Extract Review needs `frameStart`, `frameEnd` and `fps`.
