@@ -304,8 +304,8 @@ class RunReports:
 
     The tab reports ComfyUI's execution events of the runs it shows, and
     AYON queues its runs with the tab's client id, so it shows those too.
-    `wait_for_prompt` shows the running node from them. Reports arrive on
-    the bridge thread.
+    `wait_for_prompt` shows the running node from them, and checks the
+    history at once when a run ended. Reports arrive on the bridge thread.
     """
 
     def __init__(self) -> None:
@@ -333,7 +333,9 @@ class RunReports:
             run = self._runs.get(report.get("prompt_id"))
             if run is None:
                 return False
-            if report.get("type") == "progress_state":
+            if report.get("type") in RUN_END_EVENTS:
+                run["ended"] = True
+            elif report.get("type") == "progress_state":
                 run.update(
                     node=report.get("node"),
                     value=report.get("value"),
@@ -347,6 +349,12 @@ class RunReports:
             return dict(self._runs.get(prompt_id) or {})
 
 
+#: ComfyUI's events of a run that ended (it writes the history right after).
+RUN_END_EVENTS = frozenset({
+    "execution_success",
+    "execution_error",
+    "execution_interrupted",
+})
 #: Reports of the ComfyUI tab of this AYON session.
 RUN_REPORTS = RunReports()
 
@@ -393,8 +401,8 @@ def wait_for_prompt(  # noqa: C901, PLR0912, PLR0913
     *,
     timeout: float | None = None,
     prompt: dict | None = None,
-    poll_interval: float = 1.0,
-    max_poll_interval: float = 5.0,
+    poll_interval: float = 0.25,
+    max_poll_interval: float = 1.0,
     log_progress: Callable[[str], None] | None = None,
     show_status: Callable[[str], None] | None = None,
     sleep: Callable[[float], None] = time.sleep,
@@ -403,7 +411,9 @@ def wait_for_prompt(  # noqa: C901, PLR0912, PLR0913
     """Wait until ComfyUI finished `prompt_id`, and return its history entry.
 
     There is no time limit unless `timeout` is given: renders can take long,
-    and nothing in ComfyUI waits for us meanwhile.
+    and nothing in ComfyUI waits for us meanwhile. When the ComfyUI tab
+    reports that the run ended (`RUN_REPORTS`), the history is read at
+    once; otherwise every `max_poll_interval` seconds at most.
 
     Args:
         http: ComfyUI's HTTP API.
@@ -484,7 +494,9 @@ def wait_for_prompt(  # noqa: C901, PLR0912, PLR0913
                     f"{now - started:.0f} s)..."
                 )
 
-            # Until the next read, show what the tab reports.
+            # Until the next read, show what the tab reports, and read at
+            # once when it reports that the run ended. ComfyUI writes the
+            # history right after, so read again soon if it isn't there yet.
             due = now + interval
             interval = min(interval * 1.5, max_poll_interval)
             while True:
@@ -495,7 +507,11 @@ def wait_for_prompt(  # noqa: C901, PLR0912, PLR0913
                 if remaining <= 0:
                     break
                 sleep(min(REPORT_CHECK_INTERVAL, remaining))
-                report = RUN_REPORTS.get(prompt_id)
+                latest = RUN_REPORTS.get(prompt_id)
+                if latest.get("ended") and not report.get("ended"):
+                    interval = REPORT_CHECK_INTERVAL
+                    break
+                report = latest
                 text = run_status(state, report, prompt)
 
 

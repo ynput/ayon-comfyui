@@ -47,8 +47,8 @@ test("reports no node when none runs", () => {
 })
 
 test("ignores events that aren't about a run", () => {
-  assert.equal(run_report("progress_state", {}), null)
-  assert.equal(run_report("progress_state", null), null)
+  assert.equal(run_report("execution_success", {}), null)
+  assert.equal(run_report("execution_success", null), null)
 })
 
 test("sends one report at a time, the newest of each run", async () => {
@@ -62,8 +62,8 @@ test("sends one report at a time, the newest of each run", async () => {
   emit(api, "progress_state", progress_state("p1", {
     "3": {node_id: "3", state: "running", value: 2, max: 20},
   }))
-  emit(api, "progress_state", progress_state("p1", {}))
-  emit(api, "progress_state", progress_state("p2", {}))
+  emit(api, "execution_success", {prompt_id: "p1"})
+  emit(api, "execution_error", {prompt_id: "p2"})
   assert.equal(sent.length, 1)
 
   answers.shift().reject(new Error("AYON is not connected"))
@@ -71,7 +71,11 @@ test("sends one report at a time, the newest of each run", async () => {
   answers.shift().resolve(true)
   await new Promise((resolve) => setImmediate(resolve))
   assert.deepEqual(
-    sent.map((report) => [report.prompt_id, report.node]),
-    [["p1", "3"], ["p1", null], ["p2", null]],
+    sent.map((report) => [report.type, report.prompt_id]),
+    [
+      ["progress_state", "p1"],
+      ["execution_success", "p1"],
+      ["execution_error", "p2"],
+    ],
   )
 })
