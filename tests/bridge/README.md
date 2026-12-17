@@ -31,7 +31,7 @@ pytest tests
   warning for a plugin from another addon version, calls in both
   directions, timeouts, handler errors, a relay restart (the session
   registers again and the tab rejoins), protocol rejection, handshake
-  timeout.
+  timeout, quitting without waiting for a reconnect attempt.
 - `test_version.py`: the plugin's `version.py` has the addon version of
   `package.py`, like the addon's own `version.py`, and `create_package.py`
   writes both.

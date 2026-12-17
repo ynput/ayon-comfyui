@@ -408,6 +408,28 @@ def main():
           "handshake timeout: still reconnecting")
     c3.stop(timeout=2)
 
+    # Quitting doesn't wait for the next attempt to reach ComfyUI
+    client_mod.RECONNECT_DELAYS = (5.0,)
+    attempts.clear()
+    c4 = BridgeClient(f"http://127.0.0.1:{PORT + 1}")
+    c4.start()
+    wait_for(lambda: attempts, 3)
+    time.sleep(client_mod.HANDSHAKE_TIMEOUT + 0.3)  # now waiting to retry
+    start = time.monotonic()
+    c4.stop()
+    took = time.monotonic() - start
+    check(took < 1 and not c4._thread.is_alive(),
+          f"stop interrupts the wait to reconnect ({took:.2f}s)")
+    client_mod.HANDSHAKE_TIMEOUT = 5.0
+    c5 = BridgeClient(f"http://127.0.0.1:{PORT + 1}")
+    c5.start()
+    wait_for(lambda: attempts[1:], 3)  # connecting
+    start = time.monotonic()
+    c5.stop()
+    took = time.monotonic() - start
+    check(took < 1 and not c5._thread.is_alive(),
+          f"stop interrupts a connection attempt ({took:.2f}s)")
+
     print("FAILURES:", FAILS or "none")
     return 1 if FAILS else 0
 

@@ -236,6 +236,7 @@ class BridgeClient:
 
         self._loop: asyncio.AbstractEventLoop | None = None
         self._thread: threading.Thread | None = None
+        self._task: asyncio.Task | None = None
         self._ws: aiohttp.ClientWebSocketResponse | None = None
         self._stopping = False
         self._ready = threading.Event()
@@ -286,6 +287,9 @@ class BridgeClient:
         async def _close() -> None:
             if self._ws is not None and not self._ws.closed:
                 await self._ws.close()
+            else:
+                # Don't wait for a pending connection attempt or retry.
+                self._task.cancel()
 
         try:
             asyncio.run_coroutine_threadsafe(_close(), loop).result(timeout)
@@ -402,9 +406,12 @@ class BridgeClient:
     def _thread_main(self) -> None:
         self._loop = asyncio.new_event_loop()
         asyncio.set_event_loop(self._loop)
+        self._task = self._loop.create_task(self._run())
         self._ready.set()
         try:
-            self._loop.run_until_complete(self._run())
+            self._loop.run_until_complete(self._task)
+        except asyncio.CancelledError:
+            pass
         finally:
             self._loop.close()
 
