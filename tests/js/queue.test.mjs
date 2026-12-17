@@ -9,8 +9,9 @@ import {
   queue_output_nodes,
 } from "../../client/ayon_comfyui/_comfyui_plugin/ayon_menu/js/lib/ayon_queue.js"
 
-// ComfyUI's `app.queuePrompt`: false when it refused the prompt, and false
-// at once while another call is still submitting (which then queues it).
+// ComfyUI's `app.queuePrompt`: false when it refused any output node (it still
+// runs the valid ones), and false at once while another call is still
+// submitting (which then queues it).
 function make_app({queued, processing = false}) {
   return {
     processingQueue: processing,
@@ -28,11 +29,11 @@ test("queues the nodes as selected output nodes", async () => {
   assert.deepEqual(app.calls, [[0, 1, ["9", "12"]]])
 })
 
-test("rejects when ComfyUI refused the prompt", async () => {
+test("rejects when ComfyUI refused any of the nodes", async () => {
   const app = make_app({queued: false})
   await assert.rejects(
-    queue_output_nodes(app, ["9"]),
-    /ComfyUI refused to run the workflow/,
+    queue_output_nodes(app, ["9", "12"]),
+    /ComfyUI refused to run some or all of the nodes/,
   )
 })
 

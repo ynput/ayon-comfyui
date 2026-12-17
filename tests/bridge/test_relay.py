@@ -288,6 +288,20 @@ async def main():
         req = await recv_until(host, lambda f: f.get("type") == "request")
         check(req.get("id") == "after", "unhashable id ignored")
 
+        # host ends the session -> tab told at once, session forgotten
+        host3, _ = await host_connect(s, secrets.token_urlsafe(32))
+        tab3, t3w = await tab_connect(s, pair_code=await get_code(host3))
+        await recv(host3)  # peer connected
+        unused = await get_code(host3)
+        await host3.send_json({"type": "end"})
+        closed = await recv_until(tab3, lambda f: False)
+        check(closed.get("code") == 4005, "ended session closes its tab")
+        await host3.close()
+        t, r = await tab_connect(s, credential=t3w["credential"])
+        check(r.get("code") == 4005, "a tab coming back is told it ended")
+        t, r = await tab_connect(s, pair_code=unused)
+        check(r.get("code") == 4001, "ended session's pairing codes dropped")
+
         # hello timeout
         bridge_mod.HELLO_TIMEOUT = 0.5
         ws = await s.ws_connect(WS)

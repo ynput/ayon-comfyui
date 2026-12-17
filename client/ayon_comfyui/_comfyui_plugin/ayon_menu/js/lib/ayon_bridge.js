@@ -18,6 +18,7 @@ const CREDENTIAL_KEY = "ayon.bridge.credential"
 const CLOSE_REJECTED = 4001
 const CLOSE_SUPERSEDED = 4003
 const CLOSE_UNKNOWN_SESSION = 4004
+const CLOSE_SESSION_ENDED = 4005
 
 const RECONNECT_DELAYS_MS = [500, 1000, 2000, 3000, 5000]
 // How long to keep retrying an unknown session, e.g. while ComfyUI restarted
@@ -270,15 +271,21 @@ export class AyonBridge extends EventTarget {
     }
     if (event.code === CLOSE_UNKNOWN_SESSION) {
       this.unknown_since ??= Date.now()
-      if (Date.now() - this.unknown_since > UNKNOWN_SESSION_RETRY_MS) {
-        storage_remove(CREDENTIAL_KEY)
-        storage_remove(PAIR_CODE_KEY)
-        this.set_state(
-          "ended",
-          "The AYON session has ended. Launch ComfyUI from AYON again."
-        )
-        return
-      }
+    }
+    if (
+      event.code === CLOSE_SESSION_ENDED
+      || (
+        event.code === CLOSE_UNKNOWN_SESSION
+        && Date.now() - this.unknown_since > UNKNOWN_SESSION_RETRY_MS
+      )
+    ) {
+      storage_remove(CREDENTIAL_KEY)
+      storage_remove(PAIR_CODE_KEY)
+      this.set_state(
+        "ended",
+        "The AYON session has ended. Launch ComfyUI from AYON again."
+      )
+      return
     }
     this.schedule_reconnect()
   }

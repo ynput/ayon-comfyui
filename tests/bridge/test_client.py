@@ -368,6 +368,13 @@ def main():
 
     client.stop()
     check(not client.registered, "stopped")
+    check(wait_for(lambda: tab2.ws.closed)
+          and tab2.ws.close_code == relay.CLOSE_SESSION_ENDED,
+          "stopping ends the session for the tab")
+    tab3 = Tab()
+    check(tab3.connect(credential=cred) == {
+        "closed": relay.CLOSE_SESSION_ENDED,
+    }, "a tab coming back to the stopped session is told it ended")
 
     # Protocol rejection -> 'rejected' event, no reconnect loop
     client_mod.PROTOCOL = 99
@@ -407,6 +414,28 @@ def main():
     check(not c3.registered and c3._thread.is_alive(),
           "handshake timeout: still reconnecting")
     c3.stop(timeout=2)
+
+    # Quitting doesn't wait for the next attempt to reach ComfyUI
+    client_mod.RECONNECT_DELAYS = (5.0,)
+    attempts.clear()
+    c4 = BridgeClient(f"http://127.0.0.1:{PORT + 1}")
+    c4.start()
+    wait_for(lambda: attempts, 3)
+    time.sleep(client_mod.HANDSHAKE_TIMEOUT + 0.3)  # now waiting to retry
+    start = time.monotonic()
+    c4.stop()
+    took = time.monotonic() - start
+    check(took < 1 and not c4._thread.is_alive(),
+          f"stop interrupts the wait to reconnect ({took:.2f}s)")
+    client_mod.HANDSHAKE_TIMEOUT = 5.0
+    c5 = BridgeClient(f"http://127.0.0.1:{PORT + 1}")
+    c5.start()
+    wait_for(lambda: attempts[1:], 3)  # connecting
+    start = time.monotonic()
+    c5.stop()
+    took = time.monotonic() - start
+    check(took < 1 and not c5._thread.is_alive(),
+          f"stop interrupts a connection attempt ({took:.2f}s)")
 
     print("FAILURES:", FAILS or "none")
     return 1 if FAILS else 0
