@@ -231,19 +231,7 @@ def _subproc_launch_ComfyUI() -> subprocess.Popen:
         f"\n{yaml}\n\nand arguments:\n{args}"
     )
 
-    # Cleanup env
-    delim = ":"
-    if sys.platform == "win32":
-        delim = ";"
-
-    envdict: dict[str, str] = os.environ
-    envdict["PATH"] = delim.join(
-        [
-            pth
-            for pth in envdict["PATH"].split(delim)
-            if "AYON" not in pth or "Ayon" not in pth or "ayon" not in pth
-        ]
-    )
+    envdict = os.environ.copy()
     envdict["PYTHONPATH"] = profile.base_folder
 
     # ideally temporary file should be deleted after some scheduled interval
