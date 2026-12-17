@@ -2,10 +2,7 @@ from __future__ import annotations
 
 import inspect
 import re
-from typing import TYPE_CHECKING, Any
-
-if TYPE_CHECKING:
-    from ayon_core.pipeline.create.context import CreateContext
+from typing import Any
 
 from ayon_comfyui.api.pipeline import list_instances
 from ayon_comfyui.api.plugin import ComfyUICreator
@@ -46,9 +43,6 @@ class CreateImage(ComfyUICreator):
         compress_level: float = pre_create_data.get("compress_level")
         force_recook: bool = pre_create_data.get("force_recook_on_publish")
 
-        context: CreateContext = self.create_context
-        project_name = context.get_current_project_name()
-
         if not use_unique_name:
             unique_name = ""
 
@@ -57,8 +51,6 @@ class CreateImage(ComfyUICreator):
         unique_name = re.sub(
             f"[^{PRODUCT_NAME_ALLOWED_SYMBOLS}]+", "", unique_name
         )
-
-        data["projectName"] = project_name
 
         product_name = self.get_full_product_name(
             product_name,
