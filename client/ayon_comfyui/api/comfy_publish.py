@@ -770,6 +770,17 @@ def _positive_number(value: Any) -> float | None:  # noqa: ANN401
     return number if math.isfinite(number) and number > 0 else None
 
 
+def _tag_duration(value: Any) -> float | None:  # noqa: ANN401
+    """Return a Matroska `DURATION` tag, such as "00:00:05.063", in seconds."""
+    try:
+        hours, minutes, seconds = str(value).split(":")
+        return _positive_number(
+            int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+        )
+    except ValueError:
+        return None
+
+
 def video_frame_range(
     path: str,
     default_fps: float | None,
@@ -778,7 +789,9 @@ def video_frame_range(
     """Return the frame range and frame rate of the video at `path`.
 
     The frame count is the video stream's `nb_frames`, or else its duration
-    times its frame rate (WebM files have no frame count). The frame rate is
+    times its frame rate (WebM files have no frame count). A WebM video
+    stream has its duration only in a tag: the container's duration is
+    that of its longest stream, which can be the audio. The frame rate is
     the stream's `r_frame_rate`, else its `avg_frame_rate`, else
     `default_fps`.
 
@@ -827,9 +840,16 @@ def video_frame_range(
     frames = _positive_number(stream.get("nb_frames"))
     if frames is None and fps:
         container = data.get("format")
-        duration = _positive_number(stream.get("duration")) or (
-            _positive_number(container.get("duration"))
-            if isinstance(container, dict) else None
+        tags = stream.get("tags")
+        duration = (
+            _positive_number(stream.get("duration"))
+            or _tag_duration(
+                tags.get("DURATION") if isinstance(tags, dict) else None
+            )
+            or (
+                _positive_number(container.get("duration"))
+                if isinstance(container, dict) else None
+            )
         )
         if duration is not None:
             # The duration includes the last frame's: e.g. 49 frames at
