@@ -6,6 +6,7 @@ They run against stand-ins for AYON and for ComfyUI's HTTP API, and need
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import os
 import sys
@@ -156,6 +157,78 @@ class ValidateOutputsTests(unittest.TestCase):
             PublishValidationError, "'imageMain' has no output to publish"
         ):
             self.validate(instance_with_run())
+
+
+class FakeStub:
+    """Records which workflow each publish node call targeted."""
+
+    def __init__(self, node_count: int) -> None:
+        self.node_count = node_count
+        self.target = None
+        self.calls = []
+
+    @contextlib.contextmanager
+    def target_workflow(self, target):
+        self.target = target
+        try:
+            yield
+        finally:
+            self.target = None
+
+    def _call(self, name, instance_ids, **kwargs):
+        self.calls.append((name, instance_ids, kwargs, self.target))
+        return self.node_count
+
+    def select_publish_nodes(self, instance_ids):
+        return self._call("select", instance_ids)
+
+    def set_publish_nodes_recook(self, instance_ids, *, recook):
+        return self._call("recook", instance_ids, recook=recook)
+
+    def cook_publish_nodes(self, instance_ids):
+        return self._call("cook", instance_ids)
+
+
+class ActionTests(unittest.TestCase):
+    ACTIONS = (
+        ("select", "SelectInvalidAction", {}),
+        ("recook", "EnableRecookAction", {"recook": True}),
+        ("cook", "CookNowAction", {}),
+    )
+
+    def run_action(self, action: str, node_count: int) -> FakeStub:
+        stub = FakeStub(node_count)
+        context = pyblish.api.Context()
+        context.data["comfyuiWorkflow"] = {
+            "workflow_key": "k1", "workflow_label": "sh010_v002",
+        }
+        host = types.SimpleNamespace(stub=stub)
+        with mock.patch.multiple(
+            validate,
+            registered_host=lambda: host,
+            get_errored_instance_ids=lambda *_args: ["i1"],
+        ):
+            getattr(validate, action)().process(
+                context, validate.ValidateOutputs
+            )
+        return stub
+
+    def test_actions_act_on_the_collected_workflow(self):
+        # Not the active tab: the artist may have switched tabs since.
+        for name, action, kwargs in self.ACTIONS:
+            with self.subTest(action):
+                stub = self.run_action(action, node_count=1)
+                self.assertEqual(stub.calls, [(
+                    name, ["i1"], kwargs,
+                    {"workflow_key": "k1", "workflow_label": "sh010_v002"},
+                )])
+
+    def test_no_nodes_names_the_collected_workflow(self):
+        for _name, action, _kwargs in self.ACTIONS:
+            with self.subTest(action), self.assertRaisesRegex(
+                RuntimeError, "'sh010_v002' no longer has the publish nodes"
+            ):
+                self.run_action(action, node_count=0)
 
 
 class ProductBaseTypeTests(unittest.TestCase):

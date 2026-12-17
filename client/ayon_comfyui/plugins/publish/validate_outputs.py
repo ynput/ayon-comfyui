@@ -21,17 +21,20 @@ def get_errored_instance_ids(
     ]
 
 
-def check_nodes_found(node_count: int) -> None:
+def check_nodes_found(context: pyblish.api.Context, node_count: int) -> None:
     if not node_count:
+        label = (context.data.get("comfyuiWorkflow") or {}).get(
+            "workflow_label"
+        )
         msg = (
-            "The workflow open in ComfyUI has no publish nodes for these "
-            "products. Open the workflow they were created in and try again."
+            f"The published ComfyUI workflow '{label or '?'}' no longer has "
+            "the publish nodes of these products."
         )
         raise RuntimeError(msg)
 
 
 class SelectInvalidAction(pyblish.api.Action):
-    """Select the nodes without output in ComfyUI."""
+    """Select the nodes without output in the published ComfyUI workflow."""
 
     label = "Select invalid"
     on = "failed"
@@ -39,9 +42,10 @@ class SelectInvalidAction(pyblish.api.Action):
 
     def process(self, context, plugin):  # noqa: D102
         instance_ids = get_errored_instance_ids(context, plugin)
-        check_nodes_found(
-            registered_host().stub.select_publish_nodes(instance_ids)
-        )
+        stub = registered_host().stub
+        with stub.target_workflow(context.data.get("comfyuiWorkflow")):
+            count = stub.select_publish_nodes(instance_ids)
+        check_nodes_found(context, count)
 
 
 class EnableRecookAction(pyblish.api.Action):
@@ -53,16 +57,15 @@ class EnableRecookAction(pyblish.api.Action):
 
     def process(self, context, plugin):  # noqa: D102
         instance_ids = get_errored_instance_ids(context, plugin)
-        check_nodes_found(
-            registered_host().stub.set_publish_nodes_recook(
-                instance_ids, recook=True
-            )
-        )
+        stub = registered_host().stub
+        with stub.target_workflow(context.data.get("comfyuiWorkflow")):
+            count = stub.set_publish_nodes_recook(instance_ids, recook=True)
+        check_nodes_found(context, count)
         self.log.info("Enabled recook on publish. Publish again.")
 
 
 class CookNowAction(pyblish.api.Action):
-    """Run the workflow in ComfyUI for the nodes without output."""
+    """Run the published ComfyUI workflow for the nodes without output."""
 
     label = "Cook now"
     on = "failed"
@@ -70,9 +73,10 @@ class CookNowAction(pyblish.api.Action):
 
     def process(self, context, plugin):  # noqa: D102
         instance_ids = get_errored_instance_ids(context, plugin)
-        check_nodes_found(
-            registered_host().stub.cook_publish_nodes(instance_ids)
-        )
+        stub = registered_host().stub
+        with stub.target_workflow(context.data.get("comfyuiWorkflow")):
+            count = stub.cook_publish_nodes(instance_ids)
+        check_nodes_found(context, count)
         self.log.info(
             "Queued the workflow in ComfyUI. Publish again once it finished."
         )
