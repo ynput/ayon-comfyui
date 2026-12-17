@@ -116,8 +116,6 @@ class ExtractComfyUIRender(pyblish.api.ContextPlugin):
 
         finished = False
         try:
-            # The wait keeps processing Qt events; hold back what the tab
-            # asks for meanwhile (e.g. "Save Workfile") until it's done.
             products = ", ".join(
                 str(instance.data.get("productName")) for instance in instances
             )
