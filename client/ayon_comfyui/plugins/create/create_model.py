@@ -40,10 +40,12 @@ class CreateModel(ComfyUICreator):
     ) -> None:
         keep_metadata: bool = pre_create_data.get("keep_metadata")
         fallback_format: str = pre_create_data.get("fallback_format")
+        force_recook: bool = pre_create_data.get("force_recook_on_publish")
 
         creator_attributes = {
             "keep_metadata": keep_metadata,
             "fallback_format": fallback_format,
+            "force_recook_on_publish": force_recook,
         }
         data.update(
             {
