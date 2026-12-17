@@ -40,7 +40,8 @@ ComfyUI page can reach them through the paired tab, so:
   couldn't be used before the render is done anyway.
 
 Queries run on the bridge's worker threads and are cached for a minute
-(`refresh` bypasses the cache; changing the AYON context clears it).
+(`refresh` bypasses the cache). They depend only on the session's project,
+not on its folder or task.
 """
 
 from __future__ import annotations
@@ -151,10 +152,6 @@ class _Cache:
             # Dicts keep insertion order and entries are re-inserted when
             # updated, so the first one is the oldest.
             del items[next(iter(items))]
-
-    def clear(self) -> None:
-        with self._lock:
-            self._items.clear()
 
 
 def _default_project_name() -> str:
@@ -319,10 +316,6 @@ class PickerService:
         self._query_lock = threading.Lock()
         self._query_times: deque[float] = deque()
         self._last_refresh: dict[str, float] = {}
-
-    def clear_cache(self) -> None:
-        """Forget cached query results, e.g. after a context change."""
-        self._cache.clear()
 
     # --- helpers ----------------------------------------------------------
 
@@ -938,18 +931,4 @@ def register_picker_handlers(
         window.setProperty(_CLOSE_FILTER_PROPERTY, True)
 
     client.register_handler("picker.browse", _browse)
-
-    def _on_context_changed(*_args: Any) -> None:  # noqa: ANN401
-        service.clear_cache()
-        try:
-            bridge.stub.picker_invalidate()
-        except Exception:  # noqa: BLE001
-            log.debug("Unable to refresh the pickers", exc_info=True)
-
-    try:
-        from ayon_core.lib import register_event_callback  # noqa: PLC0415
-
-        register_event_callback("taskChanged", _on_context_changed)
-    except Exception:  # noqa: BLE001
-        log.debug("Unable to track context changes", exc_info=True)
     return service

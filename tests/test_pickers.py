@@ -531,9 +531,6 @@ class FakeBridge:
                 bridge.applied.set()
                 return True
 
-            def picker_invalidate(self):
-                pass
-
         self.stub = Stub()
 
     def run_in_main_thread(self, func, *, while_busy=False) -> None:

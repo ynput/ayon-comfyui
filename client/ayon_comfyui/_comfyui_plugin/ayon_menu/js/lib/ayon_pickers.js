@@ -914,11 +914,6 @@ export class PickerHub {
   attach(bridge) {
     this.bridge = bridge
     bridge.register("pickerApplied", (params) => this.on_applied(params))
-    bridge.register("pickerInvalidate", () => {
-      this.invalidate()
-      this.refresh_all()
-      return true
-    })
     bridge.addEventListener("change", () => this.on_bridge_change())
     this.on_bridge_change()
   }
