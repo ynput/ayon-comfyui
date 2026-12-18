@@ -696,8 +696,18 @@ app.registerExtension({
           console.log(local_this)
         })
 
+        // Why each prompt that failed to run failed, by prompt id
+        this.failed_prompts = new Map()
+        app.api.addEventListener("execution_error", (e) => {
+          const {prompt_id, node_type, exception_message} = e.detail
+          get_this().failed_prompts.set(prompt_id, `${node_type}: ${exception_message}`)
+        })
+        app.api.addEventListener("execution_interrupted", (e) => {
+          get_this().failed_prompts.set(e.detail.prompt_id, "The workflow was interrupted.")
+        })
+
         function waitForFlag(getFlagFn, interval = 100) {
-          return new Promise((resolve) => {
+          return new Promise((resolve, reject) => {
               const timer = setInterval(() => {
                   try {
                       if (getFlagFn()) {
@@ -706,7 +716,7 @@ app.registerExtension({
                       }
                   } catch (err) {
                       clearInterval(timer);
-                      throw err; // Stop if condition function throws
+                      reject(err); // Stop if condition function throws
                   }
               }, interval);
           });
@@ -760,9 +770,19 @@ app.registerExtension({
           }
 
           reset_expectations(node.id)
-          await execute_node_subgraph(node)
-          await waitForFlag(() => predictate_is_resolved())
-          reset_expectations()
+          try {
+            const {prompt_id} = await execute_node_subgraph(node)
+            await waitForFlag(() => {
+              const failed = local_this.failed_prompts.get(prompt_id)
+              if (failed) {
+                local_this.failed_prompts.delete(prompt_id)
+                throw new Error(failed)
+              }
+              return predictate_is_resolved()
+            })
+          } finally {
+            reset_expectations()
+          }
 
           return local_this.map_images[node.id] ?? []
         }
