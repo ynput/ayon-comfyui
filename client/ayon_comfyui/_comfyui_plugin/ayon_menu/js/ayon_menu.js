@@ -690,8 +690,9 @@ app.registerExtension({
         app.api.addEventListener("executed", (e) => {
           console.log("EXECUTED EVENT:", e.detail);
           const local_this = get_this()
-          // map node id (e.g. '29') to array of output images.
-          local_this.map_images[e.detail.node] = e.detail.output?.images;
+          // map node id (e.g. '29') to array of output images, or the
+          // models of an AYON 3D Model Save node.
+          local_this.map_images[e.detail.node] = e.detail.output?.images ?? e.detail.output?.["3d"];
           local_this.resolved_id = e.detail.node
           console.log(local_this)
         })
