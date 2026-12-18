@@ -19,12 +19,11 @@ def get_errored_instance_ids(
     ]
 
 
-def check_nodes_found(node_count: int | None) -> None:
-    # `None` when the call failed in ComfyUI, e.g. an outdated page
+def check_nodes_found(node_count: int) -> None:
     if not node_count:
         msg = (
-            "ComfyUI handled no publish nodes. Reload the ComfyUI page "
-            "(Ctrl+Shift+R) and try again."
+            "The workflow open in ComfyUI has no publish nodes for these "
+            "products. Open the workflow they were created in and try again."
         )
         raise RuntimeError(msg)
 
