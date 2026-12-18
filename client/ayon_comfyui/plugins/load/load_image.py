@@ -7,8 +7,6 @@ from typing import ClassVar
 
 import clique
 
-from ayon_core.lib.transcoding import IMAGE_EXTENSIONS
-
 from ayon_comfyui.api.pipeline import containerise
 from ayon_comfyui.api.plugin import ComfyUILoader
 from ayon_comfyui.api.upload_util import upload_input_images
@@ -19,8 +17,12 @@ class ImageLoader(ComfyUILoader):
 
     product_types: ClassVar[set[str]] = {"*"}
     representations: ClassVar[set[str]] = {"*"}
+    # The AYON Load Image node reads images with Pillow, like ComfyUI's
+    # Load Image node, so only offer the formats Pillow can open, e.g. no EXR.
     extensions: ClassVar[set[str]] = {
-        ext.lstrip(".") for ext in IMAGE_EXTENSIONS
+        "apng", "bmp", "cur", "dds", "fits", "gif", "icns", "ico", "jpeg",
+        "jpg", "pbm", "pcx", "pgm", "png", "pnm", "ppm", "psd", "ras", "sgi",
+        "tga", "tif", "tiff", "webp", "xbm", "xpm",
     }
     label = "Load image(s) into current graph."
     icon = "image"
