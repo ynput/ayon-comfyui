@@ -305,7 +305,7 @@ class AyonLoad3DModelNode(io.ComfyNode):
             upload_info["name"],
         )
 
-        ext = next(iter(model_file.rsplit(".", 1)), "")
+        ext = os.path.splitext(model_file)[1].lstrip(".").lower()
 
         file_3d = Types.File3D(model_file, ext)
         return io.NodeOutput(file_3d)

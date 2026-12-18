@@ -43,7 +43,9 @@ export class RPCServer {
                 const pending = this.pending.get(msg.id);
                 if (!pending) return;
                 this.pending.delete(msg.id);
-                if (msg.error) pending.reject(new Error(msg.error));
+                // Reject in wsrpc's error format, not with an Error: proxy.js
+                // relays it to AYON over wsrpc, which sends an Error as `{}`.
+                if (msg.error) pending.reject({type: "Error", message: msg.error});
                 else pending.resolve(msg.result);
             }
         });

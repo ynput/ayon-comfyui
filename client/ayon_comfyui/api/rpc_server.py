@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, Callable, ClassVar
 import aiohttp.web
 from ayon_core.pipeline import registered_host
 from ayon_core.tools.utils import host_tools
-from wsrpc_aiohttp import Route, WebSocketAsync, decorators
+from wsrpc_aiohttp import ClientException, Route, WebSocketAsync, decorators
 
 from ayon_comfyui.api.consts import LOG_LEVEL
 from ayon_comfyui.api.util import extract_default_kwargs
@@ -333,7 +333,12 @@ def call_on_origin(
             # Set default timeout to prevent any operation
             # decorated with @call_from_origin from permanently blocking
             timeout = 10.0 if not wait_forever else None
-            return fut.result(timeout=timeout)
+            try:
+                return fut.result(timeout=timeout)
+            except ClientException as exc:
+                # Raise the error the ComfyUI page reported, e.g. why ComfyUI
+                # refused to run a workflow, instead of the wsrpc payload.
+                raise RuntimeError(exc.message) from exc
 
         return _inner_wrapper
 
